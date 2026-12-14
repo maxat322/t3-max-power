@@ -1,0 +1,49 @@
+@import "tailwindcss" source(none);
+@source "./main.tsx";
+@source "../src/components/ui/button.tsx";
+
+@theme inline {
+  --color-background: var(--paper);
+  --color-foreground: var(--text);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--hover);
+  --color-ring: var(--primary);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--paper);
+  --color-secondary: var(--hover);
+  --color-secondary-foreground: var(--text);
+  --color-line: var(--line);
+}
+
+:root {
+  --control-radius: 9px;
+  --paper: #101015;
+  --text: #f0eff6;
+  --muted: #9c9baa;
+  --contrast-muted-foreground: var(--text);
+  --hover: #24242e;
+  --primary: #bfabff;
+  --line: #292932;
+  --stage: #06070c;
+  --grid: #ffffff08;
+  font-family: Inter, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+:root.light {
+  --paper: #fcfbf8;
+  --text: #242334;
+  --muted: #686779;
+  --hover: #eeedf3;
+  --primary: #6946c4;
+  --line: #e0dee6;
+  --stage: #f6f3ec;
+  --grid: #25243c0a;
+  color-scheme: light;
+}
+.stage {
+  background-color: var(--stage);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid) 1px, transparent 1px);
+  background-size: var(--ascii-cw) var(--ascii-ch);
+}

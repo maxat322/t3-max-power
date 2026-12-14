@@ -294,6 +294,33 @@ export const NotificationMode = Schema.Literals([
 ]);
 export type NotificationMode = typeof NotificationMode.Type;
 
+export const MaxPowerDraftAsciiBackdrop = Schema.Union([
+  Schema.Literals([
+    "random",
+    "off",
+    "galaxy",
+    "aquarium",
+    "cats",
+    "sakura",
+    "turtles",
+    "aurora",
+    "bees",
+    "meteors",
+    "bats",
+    "matrix",
+    "fireflies",
+    "cranes",
+    "koi",
+    "butterflies",
+    "jellyfish",
+    "dragonflies",
+    "frogs",
+    "crabs",
+  ]),
+  Schema.Literal("manta").transform("random"),
+]);
+export type MaxPowerDraftAsciiBackdrop = typeof MaxPowerDraftAsciiBackdrop.Type;
+
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
@@ -651,6 +678,15 @@ export const ClientSettingsSchema = Schema.Struct({
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.
   mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  maxPowerDraftAsciiBackdropEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  maxPowerDraftAsciiBackdrop: MaxPowerDraftAsciiBackdrop.pipe(
+    Schema.withDecodingDefault(Effect.succeed("random" as const)),
+  ),
+  maxPowerDraftAsciiPickerVisible: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
@@ -2568,5 +2604,8 @@ export const ClientSettingsPatch = Schema.Struct({
   snapShotAnimations: Schema.optionalKey(Schema.Boolean),
   wordWrap: Schema.optionalKey(Schema.Boolean),
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerDraftAsciiBackdropEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerDraftAsciiBackdrop: Schema.optionalKey(MaxPowerDraftAsciiBackdrop),
+  maxPowerDraftAsciiPickerVisible: Schema.optionalKey(Schema.Boolean),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

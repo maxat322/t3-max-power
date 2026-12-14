@@ -14,6 +14,7 @@ import { mFallback, msg, useMessages, type Msg } from "gt-react";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import type { MessageResolver } from "../../i18n/messages";
+import { ANIMAL_LABELS } from "../chat/asciiAnimals/labels";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
@@ -40,6 +41,7 @@ export type SettingsPath =
   | "/settings/secrets"
   | "/settings/maintenance"
   | "/settings/labs"
+  | "/settings/max-power"
   | "/settings/about"
   | "/settings/archived";
 
@@ -122,6 +124,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
+  "/settings/max-power": msg("MAX-POWER"),
   "/settings/about": msg("About"),
   "/settings/voice": msg("Voice"),
   "/settings/archived": msg("Archive"),
@@ -177,7 +180,13 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("More"),
     headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
+    paths: [
+      "/settings/maintenance",
+      "/settings/labs",
+      "/settings/max-power",
+      "/settings/about",
+      "/settings/archived",
+    ],
   },
 ];
 
@@ -833,6 +842,28 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("thread timeout activity sidebar")],
     requiresThreadAutoSettlement: true,
     scope: "project-defaults",
+  },
+  {
+    id: "max-power-draft-ascii-backdrop",
+    title: msg("ASCII animals backdrop"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power ascii animals draft backdrop cranes koi butterflies background")],
+  },
+  {
+    id: "max-power-draft-ascii-scene",
+    title: msg("ASCII backdrop scene"),
+    to: "/settings/max-power",
+    targetId: "max-power-draft-ascii-backdrop",
+    searchTerms: [
+      msg("max-power ascii scene random cranes koi butterflies jellyfish frogs crabs"),
+      ...Object.values(ANIMAL_LABELS),
+    ],
+  },
+  {
+    id: "max-power-draft-ascii-picker",
+    title: msg("Show ASCII backdrop switcher"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power ascii backdrop switcher picker button draft corner")],
   },
   {
     id: "thread-notifications",
@@ -1715,6 +1746,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/tools": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
+  "/settings/max-power": null,
   "/settings/about": null,
   "/settings/archived": "project-defaults",
 };

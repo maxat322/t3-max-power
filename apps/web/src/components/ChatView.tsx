@@ -345,6 +345,7 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { DraftAsciiAnimalsBackdrop } from "./chat/DraftAsciiAnimalsBackdrop";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
@@ -4224,6 +4225,12 @@ export default function ChatView(props: ChatViewProps) {
                     : { historyControls: threadHistoryControls })}
                 />
               </WorkspaceMutationIdContext>
+
+              <DraftAsciiAnimalsBackdrop
+                active={isDraftHeroState}
+                theme={resolvedTheme}
+                seed={activeThreadKey ?? "draft"}
+              />
 
               {showScrollToBottom && !isThreadFindActive && (
                 <ScrollToEndButton

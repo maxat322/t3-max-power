@@ -551,6 +551,15 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
       ? [gt`Thread notifications`]
       : []),
+    ...(settings.maxPowerDraftAsciiBackdropEnabled !==
+      DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdropEnabled ||
+    settings.maxPowerDraftAsciiBackdrop !== DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdrop
+      ? [gt`ASCII animals backdrop`]
+      : []),
+    ...(settings.maxPowerDraftAsciiPickerVisible !==
+    DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiPickerVisible
+      ? [gt`Show ASCII backdrop switcher`]
+      : []),
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
       : []),
@@ -740,6 +749,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       usageLimitsShowUsed: DEFAULT_UNIFIED_SETTINGS.usageLimitsShowUsed,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
+      maxPowerDraftAsciiBackdropEnabled: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdropEnabled,
+      maxPowerDraftAsciiBackdrop: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdrop,
+      maxPowerDraftAsciiPickerVisible: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiPickerVisible,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,

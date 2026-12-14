@@ -34,6 +34,7 @@ import {
   SmartphoneIcon,
   WrenchIcon,
   XIcon,
+  ZapIcon,
 } from "lucide-react";
 import { resolveEventKeys } from "@t3tools/shared/keybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -120,6 +121,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/secrets": KeyRoundIcon,
   "/settings/maintenance": WrenchIcon,
   "/settings/labs": FlaskConicalIcon,
+  "/settings/max-power": ZapIcon,
   "/settings/about": InfoIcon,
   "/settings/archived": ArchiveIcon,
 };

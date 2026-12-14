@@ -15155,6 +15155,33 @@
   "23185f14edb9c8ae": "Odrzuć oczekujące komentarze do wierszy",
   "9864e63ca4ff358a": "Zamknij edytor",
   "29fb3b6df867952f": "Skomentuj",
+  "41e866eb5d05d711": "Review",
+  "5e53ea96f7b76ec6": [
+    "Sends a full review request for this ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "change request",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    " in this thread."
+  ],
+  "e78ae2627ac89878": [
+    "Opens a thread and starts a full review of this ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "change request",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    "."
+  ],
   "ea920c951eb5d3d8": "Rozwiąż konflikty",
   "d5c847f276c0b2f0": [["label"], ": host scali to sam, gdy jego wymagania zostaną spełnione"],
   "4e4c2216dece760d": "Włączanie...",

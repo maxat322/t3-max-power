@@ -1479,6 +1479,21 @@ export function buildAskAboutPullRequestHandoff(input: {
   };
 }
 
+export function buildReviewPullRequestHandoff(input: {
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly headBranch: string;
+  readonly baseBranch: string;
+  readonly state: PullRequestState;
+  readonly isDraft: boolean;
+}): FixFindingsHandoff {
+  return {
+    prompt: "проведи полную проверку",
+    reviewComments: [pullRequestContextComment(input, [])],
+  };
+}
+
 export function buildExplainPullRequestHandoff(input: {
   readonly number: number;
   readonly title: string;

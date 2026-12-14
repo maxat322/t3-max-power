@@ -68,6 +68,7 @@ import {
 } from "./usePullRequestActions";
 import { offHeadPullRequestCheckoutToast } from "./pullRequestCheckoutToast";
 import { usePreparePullRequestThreadAction } from "~/state/sourceControlActions";
+import { requestComposerAutoSend } from "~/lib/composerAutoSend";
 import { cn } from "~/lib/utils";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
@@ -116,6 +117,7 @@ import {
   PullRequestApproveAction,
   PullRequestPrimaryAction,
   PullRequestResolveConflictsButton,
+  PullRequestReviewButton,
 } from "./PullRequestDetailActions";
 import { PullRequestBaseBranch } from "./PullRequestBaseBranch";
 import { PullRequestDetailCrumbs } from "./PullRequestDetailCrumbs";
@@ -136,6 +138,7 @@ import {
   buildAskAboutGuideStopHandoff,
   buildAskAboutPullRequestHandoff,
   buildExplainPullRequestHandoff,
+  buildReviewPullRequestHandoff,
   buildFixFindingHandoff,
   buildFixFindingsHandoff,
   buildPullRequestCommentContext,
@@ -1105,11 +1108,15 @@ export function PullRequestDetailPanel({
   const startAsk = async (
     kind: string,
     task: ThreadTask,
-    options?: { readonly keepGuide?: boolean },
+    options?: { readonly keepGuide?: boolean; readonly autoSend?: boolean },
   ) => {
     if (!detail || handoff !== null) return;
     if (attachTarget !== null) {
       writeHandoffToComposer(attachTarget, task);
+      if (options?.autoSend === true) {
+        requestComposerAutoSend(attachTarget);
+        return;
+      }
       toastManager.add({
         type: "success",
         title: m(msg("Added to the composer")),
@@ -1155,6 +1162,10 @@ export function PullRequestDetailPanel({
         title: m(msg("Could not open a thread")),
         description: m(msg("Try again from the project, or open a thread first.")),
       });
+      return;
+    }
+    if (options?.autoSend === true) {
+      requestComposerAutoSend(opened.draftId);
       return;
     }
     toastManager.add({
@@ -1359,6 +1370,25 @@ export function PullRequestDetailPanel({
         isDraft: detail.isDraft,
       }),
     });
+  };
+
+  const reviewPullRequest = () => {
+    if (!detail) return;
+    void startAsk(
+      "review",
+      {
+        ...buildReviewPullRequestHandoff({
+          number: detail.number,
+          title: detail.title,
+          url: detail.url,
+          headBranch: detail.headBranch,
+          baseBranch: detail.baseBranch,
+          state: detail.state,
+          isDraft: detail.isDraft,
+        }),
+      },
+      { autoSend: true },
+    );
   };
 
   const explainPullRequest = () => {
@@ -1845,6 +1875,12 @@ export function PullRequestDetailPanel({
                   }}
                 />
               ) : null}
+              <PullRequestReviewButton
+                handoff={handoff}
+                attachesToComposer={attachTarget !== null}
+                term={changeRequestTermKind(terminology)}
+                onReview={reviewPullRequest}
+              />
               {viewerReview !== null ? (
                 <PullRequestApproveAction
                   key={pullRequestKey}

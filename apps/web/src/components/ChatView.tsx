@@ -171,6 +171,7 @@ import {
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { consumeComposerAutoSend, useHasPendingComposerAutoSend } from "../lib/composerAutoSend";
 import {
   assistantCitationFromLocation,
   selectAssistantCitationHref,
@@ -3753,6 +3754,46 @@ export default function ChatView(props: ChatViewProps) {
     sendEnvMode,
     setDraftThreadContext,
     workLocallyResendReady,
+  ]);
+  const hasPendingComposerAutoSend = useHasPendingComposerAutoSend(composerDraftTarget);
+  const composerAutoSendReady =
+    hasPendingComposerAutoSend &&
+    !backgroundThread &&
+    activeThread !== null &&
+    serverConfig !== null &&
+    !isSendBusy &&
+    !isRevertingCheckpoint &&
+    !threadDetailLoading &&
+    clientSettingsHydrated &&
+    !needsLoadBalancing &&
+    !activeEnvironmentUnavailable &&
+    !activePendingUserInput &&
+    !feedbackUploading;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dispatches a composer draft marked for immediate send once ChatView and its composer are ready
+  useEffect(() => {
+    if (
+      !composerAutoSendReady ||
+      sendInFlightRef.current ||
+      feedbackUploadsInFlightRef.current.has(routeThreadKey)
+    ) {
+      return;
+    }
+    const storedPrompt =
+      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
+    if (storedPrompt.trim().length === 0) return;
+    if (!consumeComposerAutoSend(composerDraftTarget)) return;
+    if (promptRef.current !== storedPrompt) {
+      promptRef.current = storedPrompt;
+    }
+    void onComposerSendStable();
+  }, [
+    composerAutoSendReady,
+    composerDraftTarget,
+    feedbackUploadsInFlightRef,
+    onComposerSendStable,
+    promptRef,
+    routeThreadKey,
+    sendInFlightRef,
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;

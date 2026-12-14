@@ -13232,6 +13232,33 @@
   "23185f14edb9c8ae": "대기 중인 줄 댓글 삭제",
   "9864e63ca4ff358a": "입력창 닫기",
   "29fb3b6df867952f": "댓글",
+  "41e866eb5d05d711": "Review",
+  "5e53ea96f7b76ec6": [
+    "Sends a full review request for this ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "change request",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    " in this thread."
+  ],
+  "e78ae2627ac89878": [
+    "Opens a thread and starts a full review of this ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "change request",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    "."
+  ],
   "ea920c951eb5d3d8": "충돌 해결",
   "d5c847f276c0b2f0": [["label"], ": 요구 사항이 충족되면 호스트가 자동으로 병합합니다"],
   "4e4c2216dece760d": "켜는 중...",

@@ -13,6 +13,7 @@ import {
   GitBranchIcon,
   MessageSquareIcon,
   PlayIcon,
+  SearchCheckIcon,
 } from "lucide-react";
 import { msg, Select, select, T, useGT } from "gt-react";
 import { useState, type ReactNode } from "react";
@@ -180,6 +181,58 @@ export function PullRequestCheckoutMenu({
         ) : null}
       </MenuPopup>
     </Menu>
+  );
+}
+
+export function PullRequestReviewButton({
+  handoff,
+  attachesToComposer,
+  term,
+  onReview,
+}: {
+  handoff: string | null;
+  attachesToComposer: boolean;
+  term: ChangeRequestTermKind;
+  onReview: () => void;
+}) {
+  const gt = useGT();
+  const label =
+    handoff === "review" ? gt`Opening...` : gt({ context: "verb, review a pull request" })`Review`;
+  const tooltip = attachesToComposer
+    ? gt`Sends a full review request for this ${select(
+        { term },
+        {
+          mr: "merge request",
+          cr: "change request",
+          other: "pull request",
+        },
+      )} in this thread.`
+    : gt`Opens a thread and starts a full review of this ${select(
+        { term },
+        {
+          mr: "merge request",
+          cr: "change request",
+          other: "pull request",
+        },
+      )}.`;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <span className="inline-flex shrink-0">
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={handoff !== null}
+            onClick={onReview}
+            aria-label={label}
+          >
+            <SearchCheckIcon aria-hidden className="size-3.5" />
+            <span className="@max-[30rem]/pr-header:hidden">{label}</span>
+          </Button>
+        </span>
+      }
+      label={tooltip}
+    />
   );
 }
 

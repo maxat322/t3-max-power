@@ -13368,6 +13368,33 @@
   "23185f14edb9c8ae": "保留中の行コメントを破棄",
   "9864e63ca4ff358a": "入力欄を閉じる",
   "29fb3b6df867952f": "コメント",
+  "41e866eb5d05d711": "Review",
+  "5e53ea96f7b76ec6": [
+    "Sends a full review request for this ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "change request",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    " in this thread."
+  ],
+  "e78ae2627ac89878": [
+    "Opens a thread and starts a full review of this ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "change request",
+        "mr": "merge request",
+        "other": "pull request"
+      }
+    ],
+    "."
+  ],
   "ea920c951eb5d3d8": "競合を解決",
   "d5c847f276c0b2f0": [["label"], ": 要件を満たすとホストが自動的にマージします"],
   "4e4c2216dece760d": "有効にしています...",

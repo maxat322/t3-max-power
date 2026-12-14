@@ -22,6 +22,7 @@ import {
 
 import {
   buildAddSelectionToAgentHandoff,
+  buildReviewPullRequestHandoff,
   resolveThreadPanelPullRequestAction,
   buildPullRequestCommentContext,
   buildFixFindingHandoff,
@@ -539,6 +540,15 @@ describe("asking about a change rather than working on it", () => {
     ]);
     expect(handoff.reviewComments[0]?.text).not.toContain("Do not change any code");
     expect(handoff.reviewComments[1]?.text).toBe("");
+  });
+
+  it("builds a full review handoff with the prompt and pull request reference", () => {
+    const handoff = buildReviewPullRequestHandoff(base);
+    expect(handoff.prompt).toBe("проведи полную проверку");
+    expect(handoff.reviewComments).toHaveLength(1);
+    expect(handoff.reviewComments[0]?.pullRequest?.url).toBe(base.url);
+    expect(handoff.reviewComments[0]?.text).toContain(base.url);
+    expect(handoff.reviewComments[0]?.text).not.toContain("Do not change any code");
   });
 });
 

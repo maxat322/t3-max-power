@@ -1,9 +1,176 @@
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import {
   effectiveSnoozed,
   type ThreadSnoozeShell,
 } from "@t3tools/client-runtime/state/thread-settled";
+import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 
 export type ThreadNotificationKind = "input" | "completion";
+
+const MAX_NOTIFICATION_PREVIEW_CHARS = 90;
+const MIN_PREVIEW_WORD_BREAK_CHARS = 60;
+
+export function formatNotificationPreviewText(
+  raw: string | null | undefined,
+  threadTitle?: string,
+): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .replace(/```[a-zA-Z0-9_-]*\s*/g, " ")
+    .replace(/\[([^\]]+)\]\([^)\s]*(?:\)|$)/g, "$1")
+    .replace(/^[ \t]{0,3}(?:#{1,6}\s+|>\s+)/gm, "")
+    .replace(/[*_`~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length === 0) return null;
+  const normalizedTitle = threadTitle?.trim();
+  if (normalizedTitle && cleaned === normalizedTitle) return null;
+  if (cleaned.length <= MAX_NOTIFICATION_PREVIEW_CHARS) return cleaned;
+  const slice = cleaned.slice(0, MAX_NOTIFICATION_PREVIEW_CHARS);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= MIN_PREVIEW_WORD_BREAK_CHARS ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd()}…`;
+}
+
+type NotificationPreviewProjection = Pick<
+  OrchestrationV2ThreadProjection,
+  "messages" | "turnItems" | "visibleTurnItems"
+>;
+
+function findProjectionTurnItem<
+  T extends OrchestrationV2ThreadProjection["turnItems"][number]["type"],
+>(
+  projection: NotificationPreviewProjection,
+  type: T,
+  predicate?: (
+    item: Extract<OrchestrationV2ThreadProjection["turnItems"][number], { readonly type: T }>,
+  ) => boolean,
+): Extract<OrchestrationV2ThreadProjection["turnItems"][number], { readonly type: T }> | null {
+  for (let index = projection.turnItems.length - 1; index >= 0; index -= 1) {
+    const item = projection.turnItems[index];
+    if (item?.type !== type) continue;
+    const typed = item as Extract<
+      OrchestrationV2ThreadProjection["turnItems"][number],
+      { readonly type: T }
+    >;
+    if (!predicate || predicate(typed)) return typed;
+  }
+  for (let index = projection.visibleTurnItems.length - 1; index >= 0; index -= 1) {
+    const item = projection.visibleTurnItems[index]?.item;
+    if (item?.type !== type) continue;
+    const typed = item as Extract<
+      OrchestrationV2ThreadProjection["turnItems"][number],
+      { readonly type: T }
+    >;
+    if (!predicate || predicate(typed)) return typed;
+  }
+  return null;
+}
+
+function extractLatestAssistantMessageText(
+  projection: NotificationPreviewProjection,
+  assistantMessageId: string | null,
+): string | null {
+  if (assistantMessageId !== null) {
+    const matchedMessage = projection.messages.find(
+      (message) => message.id === assistantMessageId && message.role === "assistant",
+    );
+    if (matchedMessage?.text.trim()) return matchedMessage.text;
+    const matchedItem = projection.visibleTurnItems.find(
+      ({ item }) => item.type === "assistant_message" && item.id === assistantMessageId,
+    )?.item;
+    if (matchedItem?.type === "assistant_message" && matchedItem.text.trim()) {
+      return matchedItem.text;
+    }
+  }
+  for (let index = projection.messages.length - 1; index >= 0; index -= 1) {
+    const message = projection.messages[index];
+    if (message?.role === "assistant" && message.text.trim()) return message.text;
+  }
+  for (let index = projection.visibleTurnItems.length - 1; index >= 0; index -= 1) {
+    const item = projection.visibleTurnItems[index]?.item;
+    if (item?.type === "assistant_message" && item.text.trim()) return item.text;
+  }
+  return null;
+}
+
+export function extractThreadNotificationPreview(input: {
+  readonly status: ThreadListStatus;
+  readonly requestId: string | null;
+  readonly assistantMessageId: string | null;
+  readonly lastError: string | null | undefined;
+  readonly latestVisibleMessageText: string | null | undefined;
+  readonly projection: NotificationPreviewProjection | null;
+}): string | null {
+  if ((input.status === "failed" || input.status === "limited") && input.lastError?.trim()) {
+    return input.lastError;
+  }
+  if (input.projection) {
+    if (input.status === "approval") {
+      const request =
+        (input.requestId !== null
+          ? findProjectionTurnItem(
+              input.projection,
+              "approval_request",
+              (item) => item.requestId === input.requestId,
+            )
+          : null) ?? findProjectionTurnItem(input.projection, "approval_request");
+      const text = request?.prompt?.trim() || request?.reason?.trim() || request?.appName?.trim();
+      if (text) return text;
+    }
+    if (input.status === "input") {
+      const request =
+        (input.requestId !== null
+          ? findProjectionTurnItem(
+              input.projection,
+              "user_input_request",
+              (item) => item.requestId === input.requestId,
+            )
+          : null) ?? findProjectionTurnItem(input.projection, "user_input_request");
+      const question = request?.questions.find(
+        (candidate) => candidate.question.trim() || candidate.header.trim(),
+      );
+      const text = question?.question.trim() || question?.header.trim();
+      if (text) return text;
+    }
+    const assistantText = extractLatestAssistantMessageText(
+      input.projection,
+      input.assistantMessageId,
+    );
+    if (assistantText) return assistantText;
+  }
+  if (input.latestVisibleMessageText?.trim()) return input.latestVisibleMessageText;
+  if (input.lastError?.trim()) return input.lastError;
+  return null;
+}
+
+export function formatThreadNotificationContent(input: {
+  readonly projectTitle: string | null | undefined;
+  readonly threadTitle: string;
+  readonly status: ThreadListStatus;
+  readonly requestId: string | null;
+  readonly assistantMessageId: string | null;
+  readonly lastError: string | null | undefined;
+  readonly latestVisibleMessageText: string | null | undefined;
+  readonly projection: NotificationPreviewProjection | null;
+}): { readonly body: string; readonly inAppDescription: string } {
+  const cleanProject = input.projectTitle?.trim() || null;
+  const cleanThread = input.threadTitle.trim();
+  const header =
+    cleanProject && cleanThread && cleanProject !== cleanThread
+      ? `${cleanProject} · ${cleanThread}`
+      : cleanThread || cleanProject || "";
+  const preview = formatNotificationPreviewText(
+    extractThreadNotificationPreview(input),
+    cleanThread,
+  );
+  if (!preview) return { body: header, inAppDescription: header };
+  if (!header) return { body: preview, inAppDescription: preview };
+  return {
+    body: `${header}\n${preview}`,
+    inAppDescription: `${header}: ${preview}`,
+  };
+}
 
 export interface ThreadNotificationObservation {
   /** Status and request key, or status and run without a request, while the thread needs attention. */

@@ -18,6 +18,7 @@ import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
+import { ThreadCustomActionsCard } from "./ThreadCustomActionsCard";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -97,6 +98,7 @@ interface ThreadDetailsPanelProps extends Pick<
   onAddProjectScript: ComponentProps<typeof ProjectScriptsControl>["onAddScript"];
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
+  onSendAgentPrompt?: ((text: string) => Promise<void>) | undefined;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
 }
@@ -108,6 +110,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const t3File = useT3ProjectFileState(
     props.environmentId,
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
+  );
+  const customActionsCardEnabled = useClientSettings(
+    (settings) => settings.maxPowerCustomActionsCardEnabled,
   );
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
@@ -164,6 +169,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
       handle={props.handle}
+      afterCard={
+        customActionsCardEnabled ? (
+          <ThreadCustomActionsCard
+            isServerThread={props.isServerThread}
+            onSendAgentPrompt={props.onSendAgentPrompt}
+          />
+        ) : undefined
+      }
       contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
         .map((item) => item.id)
         .join()}`}

@@ -42,6 +42,7 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
 );
 const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime);
 export const environmentThreadStateAtom = environmentThreads.stateAtom;
+export const peekEnvironmentThreadProjection = environmentThreads.peekProjection;
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );

@@ -27,6 +27,7 @@ export function ThreadDetailsCard({
   handle,
   contentKey,
   onContextMenu,
+  afterCard,
   children,
 }: {
   threadRef: ScopedThreadRef;
@@ -35,6 +36,7 @@ export function ThreadDetailsCard({
   /** Changes when the set of rendered items changes, so cached heights are measured again. */
   contentKey: string;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
+  afterCard?: ReactNode;
   children: (density: "full" | "compact" | "essential") => ReactNode;
 }) {
   const gt = useGT();
@@ -101,10 +103,15 @@ export function ThreadDetailsCard({
       // Only the laid-out DOM knows the full card height, and the canvas keeps preview
       // frames clear of it, so it is reported from this measure effect.
       if (density === "full" && cardWidth !== undefined) {
+        const panel = frame?.parentElement;
+        const totalHeight =
+          panel?.matches("[data-thread-details-panel]") && panel.offsetHeight > next
+            ? panel.offsetHeight
+            : next;
         measureDetailsCard?.({
           threadRef: { environmentId, threadId },
           width: cardWidth,
-          fullContentHeight: next,
+          fullContentHeight: totalHeight,
         });
       }
     };
@@ -122,11 +129,12 @@ export function ThreadDetailsCard({
   const card = (
     <div
       className={cn(
-        "dropdown-glass isolate contain-paint grid max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
+        "dropdown-glass isolate contain-paint grid max-h-full min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
         mode === "popover" &&
+          !afterCard &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
-      style={placement ? { maxHeight: height } : undefined}
+      style={placement && !afterCard ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
@@ -170,7 +178,7 @@ export function ThreadDetailsCard({
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
           // Skip the return transition to avoid overlapping the rising preview.
           className={cn(
-            "absolute z-20",
+            "absolute z-20 flex flex-col gap-3",
             topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
           )}
           style={{
@@ -183,6 +191,7 @@ export function ThreadDetailsCard({
           data-thread-details-panel="inline"
         >
           {card}
+          {afterCard}
         </aside>
       ) : null}
       {/* Rendered in both modes: base-ui keeps a popup that unmounts mid-open
@@ -207,8 +216,16 @@ export function ThreadDetailsCard({
         padding="none"
       >
         {mode === "popover" ? (
-          <div data-density={density} data-thread-details-panel="popover">
+          <div
+            className={cn(
+              afterCard &&
+                "flex max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))] flex-col gap-3",
+            )}
+            data-density={density}
+            data-thread-details-panel="popover"
+          >
             {card}
+            {afterCard}
           </div>
         ) : null}
       </PopoverPopup>

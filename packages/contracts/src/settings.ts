@@ -115,6 +115,23 @@ export const SidebarAutoSettleAfterDays = Schema.Number.check(
 export type SidebarAutoSettleAfterDays = typeof SidebarAutoSettleAfterDays.Type;
 const DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS: SidebarAutoSettleAfterDays = 7;
 
+export const MIN_SETTLED_THREAD_RETENTION_DAYS = 1;
+export const MAX_SETTLED_THREAD_RETENTION_DAYS = 3650;
+export const SettledThreadRetentionDays = Schema.Int.check(
+  Schema.isBetween({
+    minimum: MIN_SETTLED_THREAD_RETENTION_DAYS,
+    maximum: MAX_SETTLED_THREAD_RETENTION_DAYS,
+  }),
+);
+export type SettledThreadRetentionDays = typeof SettledThreadRetentionDays.Type;
+
+export const SettledThreadCleanupReport = Schema.Struct({
+  archivedCount: Schema.Number,
+  deletedCount: Schema.Number,
+  skippedCount: Schema.Number,
+});
+export type SettledThreadCleanupReport = typeof SettledThreadCleanupReport.Type;
+
 export const MAX_SNOOZE_PRESET_MINUTES = 30 * 24 * 60;
 export const MAX_SNOOZE_PRESETS = 8;
 export const SnoozePresetDay = Schema.Literals([
@@ -294,6 +311,16 @@ export const NotificationMode = Schema.Literals([
 ]);
 export type NotificationMode = typeof NotificationMode.Type;
 
+export const NotificationDuration = Schema.Literals([
+  "system",
+  "5s",
+  "10s",
+  "15s",
+  "30s",
+  "until-dismissed",
+]);
+export type NotificationDuration = typeof NotificationDuration.Type;
+
 export const MaxPowerDraftAsciiBackdrop = Schema.Union([
   Schema.Literals([
     "random",
@@ -320,6 +347,25 @@ export const MaxPowerDraftAsciiBackdrop = Schema.Union([
   Schema.Literal("manta").transform("random"),
 ]);
 export type MaxPowerDraftAsciiBackdrop = typeof MaxPowerDraftAsciiBackdrop.Type;
+
+export const MaxPowerCommitAction = Schema.Literals([
+  "commit-organize",
+  "commit-archive",
+  "commit-delete",
+]);
+export type MaxPowerCommitAction = typeof MaxPowerCommitAction.Type;
+
+export const MaxPowerForgeCheckInterval = Schema.Literals([
+  "off",
+  "1m",
+  "2m",
+  "3m",
+  "5m",
+  "10m",
+  "15m",
+  "30m",
+]);
+export type MaxPowerForgeCheckInterval = typeof MaxPowerForgeCheckInterval.Type;
 
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
@@ -460,6 +506,9 @@ export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination
 export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
+  ),
+  notificationDuration: NotificationDuration.pipe(
+    Schema.withDecodingDefault(Effect.succeed("system" as const)),
   ),
   inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   diffColorScheme: DiffColorScheme.pipe(
@@ -678,6 +727,15 @@ export const ClientSettingsSchema = Schema.Struct({
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.
   mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  maxPowerHeaderQuickActionsEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  maxPowerCustomActionsCardEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  maxPowerDefaultCommitAction: MaxPowerCommitAction.pipe(
+    Schema.withDecodingDefault(Effect.succeed("commit-organize" as const)),
+  ),
   maxPowerDraftAsciiBackdropEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
@@ -686,6 +744,15 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   maxPowerDraftAsciiPickerVisible: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  maxPowerAutoArchiveSettledAfterDays: Schema.NullOr(SettledThreadRetentionDays).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  maxPowerAutoDeleteSettledAfterDays: Schema.NullOr(SettledThreadRetentionDays).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  maxPowerForgeCheckInterval: MaxPowerForgeCheckInterval.pipe(
+    Schema.withDecodingDefault(Effect.succeed("2m" as const)),
   ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
@@ -1307,6 +1374,8 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "sidebarAutoSettleOnMerge",
   "sidebarAutoSettleAfterDays",
   "sidebarAutoSettleKeepPullRequests",
+  "sidebarAutoArchiveSettledAfterDays",
+  "sidebarAutoDeleteSettledAfterDays",
   "continueThreadsAfterServerUpdate",
   "responseStreamingMode",
   "speechProjectCustomWords",
@@ -1347,6 +1416,8 @@ export const ProjectSettingsOverrides = Schema.Struct({
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
+  sidebarAutoArchiveSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
+  sidebarAutoDeleteSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
@@ -1383,6 +1454,8 @@ const NULLABLE_PROJECT_SETTINGS_OVERRIDES: ReadonlySet<ProjectScopedServerSettin
   "reviewGuideModelSelection",
   "pullRequestMergeMethod",
   "sidebarAutoSettleAfterDays",
+  "sidebarAutoArchiveSettledAfterDays",
+  "sidebarAutoDeleteSettledAfterDays",
 ]);
 
 /** Reclaimable bytes from which the offline `t3 doctor` repair is worth suggesting. */
@@ -1589,6 +1662,12 @@ export const ServerSettings = Schema.Struct({
   simlockDeviceHostsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarAutoSettleAfterDays: Schema.NullOr(SidebarAutoSettleAfterDays).pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS)),
+  ),
+  sidebarAutoArchiveSettledAfterDays: Schema.NullOr(SettledThreadRetentionDays).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  sidebarAutoDeleteSettledAfterDays: Schema.NullOr(SettledThreadRetentionDays).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   compactIdleThreads: LegacyCompactIdleThreads.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -2325,6 +2404,8 @@ export const ServerSettingsPatch = Schema.Struct({
   simlockDeviceHosts: Schema.optionalKey(SimlockDeviceHostConfigs),
   simlockDeviceHostsEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
+  sidebarAutoArchiveSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
+  sidebarAutoDeleteSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
   compactIdleThreads: Schema.optionalKey(LegacyCompactIdleThreads),
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
@@ -2508,6 +2589,7 @@ export function requiredScopesForProjectMutation(
 
 export const ClientSettingsPatch = Schema.Struct({
   notificationMode: Schema.optionalKey(NotificationMode),
+  notificationDuration: Schema.optionalKey(NotificationDuration),
   inAppNotificationsEnabled: Schema.optionalKey(Schema.Boolean),
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
   chatWidth: Schema.optionalKey(ChatWidth),
@@ -2604,8 +2686,16 @@ export const ClientSettingsPatch = Schema.Struct({
   snapShotAnimations: Schema.optionalKey(Schema.Boolean),
   wordWrap: Schema.optionalKey(Schema.Boolean),
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerHeaderQuickActionsEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerCustomActionsCardEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerDefaultCommitAction: Schema.optionalKey(MaxPowerCommitAction),
   maxPowerDraftAsciiBackdropEnabled: Schema.optionalKey(Schema.Boolean),
   maxPowerDraftAsciiBackdrop: Schema.optionalKey(MaxPowerDraftAsciiBackdrop),
   maxPowerDraftAsciiPickerVisible: Schema.optionalKey(Schema.Boolean),
+  maxPowerAutoArchiveSettledAfterDays: Schema.optionalKey(
+    Schema.NullOr(SettledThreadRetentionDays),
+  ),
+  maxPowerAutoDeleteSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
+  maxPowerForgeCheckInterval: Schema.optionalKey(MaxPowerForgeCheckInterval),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

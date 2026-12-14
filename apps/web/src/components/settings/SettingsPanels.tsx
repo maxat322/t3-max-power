@@ -551,6 +551,21 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
       ? [gt`Thread notifications`]
       : []),
+    ...(settings.notificationDuration !== DEFAULT_UNIFIED_SETTINGS.notificationDuration
+      ? [gt`Notification duration`]
+      : []),
+    ...(settings.maxPowerHeaderQuickActionsEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.maxPowerHeaderQuickActionsEnabled
+      ? [gt`Thread header quick actions`]
+      : []),
+    ...(settings.maxPowerCustomActionsCardEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.maxPowerCustomActionsCardEnabled
+      ? [gt`Custom thread actions card`]
+      : []),
+    ...(settings.maxPowerDefaultCommitAction !==
+    DEFAULT_UNIFIED_SETTINGS.maxPowerDefaultCommitAction
+      ? [gt`Default commit action`]
+      : []),
     ...(settings.maxPowerDraftAsciiBackdropEnabled !==
       DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdropEnabled ||
     settings.maxPowerDraftAsciiBackdrop !== DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdrop
@@ -559,6 +574,17 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.maxPowerDraftAsciiPickerVisible !==
     DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiPickerVisible
       ? [gt`Show ASCII backdrop switcher`]
+      : []),
+    ...(settings.maxPowerAutoArchiveSettledAfterDays !==
+    DEFAULT_UNIFIED_SETTINGS.maxPowerAutoArchiveSettledAfterDays
+      ? [gt`Auto-archive old settled threads`]
+      : []),
+    ...(settings.maxPowerAutoDeleteSettledAfterDays !==
+    DEFAULT_UNIFIED_SETTINGS.maxPowerAutoDeleteSettledAfterDays
+      ? [gt`Auto-delete old settled threads`]
+      : []),
+    ...(settings.maxPowerForgeCheckInterval !== DEFAULT_UNIFIED_SETTINGS.maxPowerForgeCheckInterval
+      ? [gt`PR & issue check interval`]
       : []),
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
@@ -574,6 +600,14 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.sidebarAutoSettleAfterDays !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays
       ? [gt`Auto-settle inactive threads`]
+      : []),
+    ...(settings.sidebarAutoArchiveSettledAfterDays !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarAutoArchiveSettledAfterDays
+      ? [gt`Auto-archive old settled threads`]
+      : []),
+    ...(settings.sidebarAutoDeleteSettledAfterDays !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarAutoDeleteSettledAfterDays
+      ? [gt`Auto-delete old settled threads`]
       : []),
     ...(settings.sidebarAutoSettleKeepPullRequests !==
     DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests
@@ -749,9 +783,18 @@ export function useSettingsRestore(onRestored?: () => void) {
       usageLimitsShowUsed: DEFAULT_UNIFIED_SETTINGS.usageLimitsShowUsed,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
+      notificationDuration: DEFAULT_UNIFIED_SETTINGS.notificationDuration,
+      maxPowerHeaderQuickActionsEnabled: DEFAULT_UNIFIED_SETTINGS.maxPowerHeaderQuickActionsEnabled,
+      maxPowerCustomActionsCardEnabled: DEFAULT_UNIFIED_SETTINGS.maxPowerCustomActionsCardEnabled,
+      maxPowerDefaultCommitAction: DEFAULT_UNIFIED_SETTINGS.maxPowerDefaultCommitAction,
       maxPowerDraftAsciiBackdropEnabled: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdropEnabled,
       maxPowerDraftAsciiBackdrop: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdrop,
       maxPowerDraftAsciiPickerVisible: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiPickerVisible,
+      maxPowerAutoArchiveSettledAfterDays:
+        DEFAULT_UNIFIED_SETTINGS.maxPowerAutoArchiveSettledAfterDays,
+      maxPowerAutoDeleteSettledAfterDays:
+        DEFAULT_UNIFIED_SETTINGS.maxPowerAutoDeleteSettledAfterDays,
+      maxPowerForgeCheckInterval: DEFAULT_UNIFIED_SETTINGS.maxPowerForgeCheckInterval,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
@@ -774,6 +817,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
+      sidebarAutoArchiveSettledAfterDays:
+        DEFAULT_UNIFIED_SETTINGS.sidebarAutoArchiveSettledAfterDays,
+      sidebarAutoDeleteSettledAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoDeleteSettledAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,

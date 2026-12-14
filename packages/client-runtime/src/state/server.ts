@@ -1987,6 +1987,11 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverRunStorageCleanup,
       concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
     }),
+    runSettledThreadCleanup: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:run-settled-thread-cleanup",
+      tag: WS_METHODS.serverRunSettledThreadCleanup,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
     prepareTriage: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:prepare-triage",
       tag: WS_METHODS.serverPrepareTriage,

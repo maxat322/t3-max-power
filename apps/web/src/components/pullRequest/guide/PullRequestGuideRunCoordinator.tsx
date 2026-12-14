@@ -10,6 +10,7 @@ import {
   hasDesktopNotifications,
   hasNotificationSound,
   playNotificationSound,
+  resolveNotificationDuration,
 } from "~/threadNotifications";
 
 import { toastManager } from "../../ui/toast";
@@ -110,7 +111,7 @@ function watchGuideRun(
         },
       });
     };
-    const mode = getClientSettings().notificationMode;
+    const { notificationMode: mode, notificationDuration } = getClientSettings();
     if (hasNotificationSound(mode)) {
       void playNotificationSound(failure === null ? "completion" : "input", () =>
         hasNotificationSound(getClientSettings().notificationMode),
@@ -146,9 +147,25 @@ function watchGuideRun(
       Notification.permission !== "granted"
     )
       return;
+    const { requireInteraction, timeoutMs } = resolveNotificationDuration(notificationDuration);
     try {
-      const notification = new Notification(title, { body, tag: `guide:${runKey}`, silent: true });
+      const notification = new Notification(title, {
+        body,
+        tag: `guide:${runKey}`,
+        silent: true,
+        requireInteraction,
+      });
+      const timer =
+        timeoutMs === null
+          ? undefined
+          : setTimeout(() => {
+              notification.close();
+            }, timeoutMs);
+      notification.addEventListener("close", () => {
+        if (timer !== undefined) clearTimeout(timer);
+      });
       notification.addEventListener("click", () => {
+        if (timer !== undefined) clearTimeout(timer);
         notification.close();
         window.focus();
         open();

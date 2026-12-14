@@ -41,6 +41,7 @@ import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
+import { useForgeNotificationBadges } from "./useForgeNotificationBadges";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -207,10 +208,12 @@ function SidebarUtilityItem({
   icon,
   label,
   onClick,
+  hasNotification = false,
 }: {
   icon: ReactNode;
   label: string;
   onClick: () => void;
+  hasNotification?: boolean;
 }) {
   return (
     <SidebarMenuItem className="shrink-0">
@@ -222,6 +225,13 @@ function SidebarUtilityItem({
         }
         label={label}
       />
+      {hasNotification ? (
+        <span
+          aria-hidden="true"
+          data-slot="sidebar-utility-notification-dot"
+          className="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive ring-2 ring-sidebar"
+        />
+      ) : null}
     </SidebarMenuItem>
   );
 }
@@ -237,6 +247,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
+  const { unreadPullRequestCount, unreadIssueCount } = useForgeNotificationBadges();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -291,14 +302,24 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem
               icon={<PullRequestGlyph.pullRequest />}
-              label={gt`Pull requests`}
+              label={
+                unreadPullRequestCount > 0
+                  ? gt`Pull requests (${{ count: unreadPullRequestCount }} new)`
+                  : gt`Pull requests`
+              }
+              hasNotification={unreadPullRequestCount > 0}
               onClick={handlePullRequestsClick}
             />
           ) : null}
           {issuesSupported && !hiddenEntries.includes("issues") ? (
             <SidebarUtilityItem
               icon={<IssueGlyph.issue />}
-              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
+              label={
+                unreadIssueCount > 0
+                  ? gt`Issues (${{ count: unreadIssueCount }} new)`
+                  : gt({ context: "sidebar link to the list of issues" })`Issues`
+              }
+              hasNotification={unreadIssueCount > 0}
               onClick={handleIssuesClick}
             />
           ) : null}

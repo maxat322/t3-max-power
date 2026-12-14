@@ -2280,6 +2280,33 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const sendAppMessageStable = useStableCallback(sendAppMessage);
+  const sendCustomAgentPrompt = async (text: string) => {
+    if (!isServerThread || activeThreadId === null) {
+      toastManager.add({
+        type: "error",
+        title: gt`Сначала отправьте первое сообщение в тред.`,
+      });
+      return;
+    }
+    const result = await startThreadTurn({
+      environmentId,
+      input: {
+        threadId: activeThreadId,
+        message: { messageId: newMessageId(), role: "user", text, attachments: [] },
+        runtimeMode,
+        interactionMode: DEFAULT_INTERACTION_MODE,
+        dispatchMode: "queue",
+      },
+    });
+    if (result._tag === "Failure") {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: error instanceof Error ? error.message : gt`Не удалось отправить сообщение агенту.`,
+      });
+    }
+  };
+  const sendCustomAgentPromptStable = useStableCallback(sendCustomAgentPrompt);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
   const steerNextQueuedMessage = (repeat = false) =>
     routeKind !== "draft" && queuedRunsControlRef.current?.steerNext(repeat) === true;
@@ -4714,6 +4741,7 @@ export default function ChatView(props: ChatViewProps) {
                   onAddProjectScript={saveProjectScriptStable}
                   onUpdateProjectScript={updateProjectScriptStable}
                   onDeleteProjectScript={deleteProjectScriptStable}
+                  onSendAgentPrompt={sendCustomAgentPromptStable}
                   usage={{
                     providerInstanceId: activeProviderInstanceId,
                     model: activeUsageModel,

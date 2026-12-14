@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import type {
   EditorId,
   EnvironmentId,
@@ -12,13 +12,15 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { lazy, Suspense } from "react";
+import { type FunctionComponent, lazy, Suspense } from "react";
+import { Button } from "../ui/button";
+import { Empty, EmptyTitle } from "../ui/empty";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
-import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
+import { isChunkLoadError, trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import {
   type FileTabMode,
@@ -39,17 +41,46 @@ import {
   loadThreadPullRequestsPanel,
 } from "./rightPanelSurfacePreload";
 
-const PreviewPanel = lazy(() =>
-  import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
-);
-const DiffPanel = lazy(() => import("../DiffPanel"));
-const DevicePanel = lazy(() =>
-  import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
-);
-const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
-const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
-const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
-const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
+function PanelLoadFailure() {
+  const gt = useGT();
+  const restore = window.desktopBridge?.isCustomFrontend?.()
+    ? window.desktopBridge.restoreBundledFrontend
+    : undefined;
+  return (
+    <Empty size="compact" role="alert">
+      <EmptyTitle>{gt`Right panel is unavailable`}</EmptyTitle>
+      <Button size="sm-multiline" onClick={() => window.location.reload()}>
+        <T>Reload app</T>
+      </Button>
+      {restore ? (
+        <Button size="sm-multiline" variant="outline" onClick={() => void restore()}>
+          <T>Use bundled frontend</T>
+        </Button>
+      ) : null}
+    </Empty>
+  );
+}
+
+function lazyPanel<Props>(load: () => Promise<{ default: FunctionComponent<Props> }>) {
+  return lazy<FunctionComponent<Props>>(() =>
+    trackRequiredChunkLoad(load).catch((error: unknown) => {
+      if (!isChunkLoadError(error)) throw error;
+      return { default: PanelLoadFailure };
+    }),
+  );
+}
+
+const PreviewPanel = lazyPanel(async () => ({
+  default: (await import("../preview/PreviewPanel")).PreviewPanel,
+}));
+const DiffPanel = lazyPanel(() => import("../DiffPanel"));
+const DevicePanel = lazyPanel(async () => ({
+  default: (await import("../device/DevicePanel")).DevicePanel,
+}));
+const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
+const PullRequestDetailPanel = lazyPanel(loadPullRequestDetailPanel);
+const IssueDetailPanel = lazyPanel(loadIssueDetailPanel);
+const ThreadPullRequestsPanel = lazyPanel(loadThreadPullRequestsPanel);
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,

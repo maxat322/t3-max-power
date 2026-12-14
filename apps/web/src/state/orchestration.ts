@@ -13,3 +13,13 @@ export const threadTitlesRead = createEnvironmentRpcCommand(connectionAtomRuntim
   label: "environment-data:orchestration:thread-titles-read",
   tag: ORCHESTRATION_V2_WS_METHODS.getThreadTitles,
 });
+
+export const archivedShellSnapshotRead = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:archived-shell-snapshot-read",
+  tag: ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot,
+});
+
+export const olderSettledThreadsRead = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:older-settled-threads-read",
+  tag: ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads,
+});

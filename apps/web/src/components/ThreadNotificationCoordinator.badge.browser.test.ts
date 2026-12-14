@@ -1,5 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -10,7 +11,9 @@ import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.lo
 
 const state = vi.hoisted(() => ({
   mode: "notifications",
+  duration: "system" as ClientSettings["notificationDuration"],
   inApp: false,
+  projections: new Map<string, OrchestrationV2ThreadProjection>(),
   toast: vi.fn(),
   closeToast: vi.fn(),
   shells: null as unknown as { set: (id: string, value: unknown) => void },
@@ -58,6 +61,11 @@ vi.mock(import("../state/threads"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    peekEnvironmentThreadProjection: ((
+      _registry: unknown,
+      environmentId: string,
+      threadId: string,
+    ) => state.projections.get(`${environmentId}:${threadId}`) ?? null) as never,
     environmentThreadShells: {
       ...actual.environmentThreadShells,
       pendingSubagentRequestsAtom: (() => noRequestsAtom) as never,
@@ -87,6 +95,7 @@ vi.mock(import("../hooks/useSettings"), async (original) => ({
   }) as never,
   getClientSettings: (() => ({
     notificationMode: state.mode,
+    notificationDuration: state.duration,
     inAppNotificationsEnabled: state.inApp,
     sidebarProjectGroupingMode: "repository",
     sidebarProjectGroupingOverrides: {},
@@ -226,7 +235,9 @@ function setup() {
   const testRegistry = registry;
   stack.defer(() => testRegistry.dispose());
   state.mode = "notifications";
+  state.duration = "system";
   state.inApp = false;
+  state.projections.clear();
   state.settingsListeners.clear();
   useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
@@ -505,4 +516,74 @@ it("notifies like the sidebar when the filtered project has not loaded", async (
     }),
   );
   expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Thread completed"]);
+});
+
+it("includes project title, thread title, and assistant preview in notification body", async () => {
+  await using app = setup();
+  state.projections.set("one:thread", {
+    messages: [
+      {
+        id: "msg-1",
+        role: "assistant",
+        text: "Finished **implementing** the feature in [http.ts](file:///http.ts).",
+        updatedAt: SHELL_NOW,
+      },
+    ],
+    turnItems: [],
+    visibleTurnItems: [],
+  } as unknown as OrchestrationV2ThreadProjection);
+  app.start();
+  state.shells.set(
+    "one",
+    shell({
+      latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
+    }),
+  );
+  const notification = TestNotification.sent[0]!;
+  expect(notification.title).toBe("Thread completed");
+  expect(notification.options.body).toBe(
+    "project · Test thread\nFinished implementing the feature in http.ts.",
+  );
+  expect(notification.options.requireInteraction).toBe(false);
+});
+
+it("auto-closes desktop notifications after the configured timed duration while keeping the badge", async () => {
+  using _timers = fakeTimers();
+  await using app = setup();
+  state.duration = "10s";
+  app.start();
+  state.shells.set(
+    "one",
+    shell({
+      latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
+    }),
+  );
+  const notification = TestNotification.sent[0]!;
+  expect(notification.options.requireInteraction).toBe(true);
+  expect(notification.close).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(9_999);
+  expect(notification.close).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(1);
+  expect(notification.close).toHaveBeenCalledTimes(1);
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+});
+
+it("keeps desktop notifications open when duration is until-dismissed", async () => {
+  using _timers = fakeTimers();
+  await using app = setup();
+  state.duration = "until-dismissed";
+  app.start();
+  state.shells.set(
+    "one",
+    shell({
+      latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
+    }),
+  );
+  const notification = TestNotification.sent[0]!;
+  expect(notification.options.requireInteraction).toBe(true);
+
+  vi.advanceTimersByTime(60_000);
+  expect(notification.close).not.toHaveBeenCalled();
 });

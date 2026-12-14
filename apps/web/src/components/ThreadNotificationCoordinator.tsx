@@ -24,11 +24,12 @@ import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings
 import { isWindowsPlatform } from "../lib/utils";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
-import { environmentThreadShells } from "../state/threads";
+import { environmentThreadShells, peekEnvironmentThreadProjection } from "../state/threads";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
   playNotificationSound,
+  resolveNotificationDuration,
   setNotificationBadge,
   threadNotificationTag,
   unlockNotificationAudio,
@@ -40,6 +41,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-status";
 import {
   createThreadNotificationGate,
+  formatThreadNotificationContent,
   isSnoozedForNotification,
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
@@ -86,6 +88,8 @@ export function startThreadNotifications(
       threadId: ThreadId;
       notification: Notification;
       visitedAtMs: number;
+      timer: ReturnType<typeof setTimeout> | undefined;
+      closed: boolean;
     }
   >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
@@ -96,27 +100,70 @@ export function startThreadNotifications(
 
   const visitedAtMs = (thread: EnvironmentThreadShell) =>
     thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NEGATIVE_INFINITY;
+  const closeTrackedNotification = (entry: {
+    notification: Notification;
+    timer: ReturnType<typeof setTimeout> | undefined;
+    closed: boolean;
+  }) => {
+    if (entry.timer !== undefined) {
+      clearTimeout(entry.timer);
+      entry.timer = undefined;
+    }
+    if (!entry.closed) {
+      entry.closed = true;
+      entry.notification.close();
+    }
+  };
   const trackNotification = (
     environmentId: EnvironmentId,
     thread: EnvironmentThreadShell,
     notification: Notification,
+    timeoutMs: number | null,
   ) => {
     const tag = threadNotificationTag(environmentId, thread.id);
-    pending.get(tag)?.notification.close();
-    pending.set(tag, {
+    const previous = pending.get(tag);
+    if (previous !== undefined) closeTrackedNotification(previous);
+    const entry: {
+      environmentId: EnvironmentId;
+      threadId: ThreadId;
+      notification: Notification;
+      visitedAtMs: number;
+      timer: ReturnType<typeof setTimeout> | undefined;
+      closed: boolean;
+    } = {
       environmentId,
       threadId: thread.id,
       notification,
       visitedAtMs: visitedAtMs(thread),
+      timer: undefined,
+      closed: false,
+    };
+    if (timeoutMs !== null) {
+      entry.timer = setTimeout(() => {
+        entry.timer = undefined;
+        if (!entry.closed) {
+          entry.closed = true;
+          entry.notification.close();
+        }
+      }, timeoutMs);
+    }
+    notification.addEventListener("close", () => {
+      if (entry.timer !== undefined) {
+        clearTimeout(entry.timer);
+        entry.timer = undefined;
+      }
+      entry.closed = true;
     });
+    pending.set(tag, entry);
     setNotificationBadge(pending.size);
+    return entry;
   };
   // Visits are only recorded while a window is focused, so a later visit means another client read it.
   const closeVisitedPending = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
     const tag = threadNotificationTag(environmentId, thread.id);
     const entry = pending.get(tag);
     if (entry === undefined || !(visitedAtMs(thread) > entry.visitedAtMs)) return;
-    entry.notification.close();
+    closeTrackedNotification(entry);
     pending.delete(tag);
     setNotificationBadge(pending.size);
   };
@@ -165,13 +212,13 @@ export function startThreadNotifications(
     const count = pending.size;
     for (const [tag, entry] of pending) {
       if (!shouldClose(threadKey(entry))) continue;
-      entry.notification.close();
+      closeTrackedNotification(entry);
       pending.delete(tag);
     }
     if (count !== pending.size) setNotificationBadge(pending.size);
   };
   const clearPending = () => {
-    for (const { notification } of pending.values()) notification.close();
+    for (const entry of pending.values()) closeTrackedNotification(entry);
     pending.clear();
     setNotificationBadge(0);
   };
@@ -189,8 +236,27 @@ export function startThreadNotifications(
         .has(threadKey({ environmentId, threadId: thread.id }))
     )
       return;
-    const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
+    const {
+      notificationMode: mode,
+      notificationDuration,
+      inAppNotificationsEnabled,
+    } = getClientSettings();
     const active = activeThread();
+    const projectTitle = registry
+      .get(environmentProjects.projectsAtom)
+      .find(
+        (project) => project.environmentId === environmentId && project.id === thread.projectId,
+      )?.title;
+    const { body, inAppDescription } = formatThreadNotificationContent({
+      projectTitle,
+      threadTitle: thread.title,
+      status,
+      requestId: state.requestId,
+      assistantMessageId: thread.latestRun?.assistantMessageId ?? null,
+      lastError: state.raw.lastError,
+      latestVisibleMessageText: state.raw.latestVisibleMessage?.text,
+      projection: peekEnvironmentThreadProjection(registry, environmentId, thread.id),
+    });
     const title =
       kind === "completion"
         ? m(msg("Thread completed"))
@@ -225,7 +291,7 @@ export function startThreadNotifications(
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
-        description: thread.title,
+        description: inAppDescription,
         data: {
           hideCopyButton: true,
           leadingIcon:
@@ -265,19 +331,19 @@ export function startThreadNotifications(
       return;
     const windows = isWindowsPlatform(navigator.platform);
     const tag = threadNotificationTag(environmentId, thread.id);
+    const { requireInteraction, timeoutMs } = resolveNotificationDuration(notificationDuration);
     try {
       const notification = new Notification(title, {
-        body: thread.title,
+        body,
         // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
         // trackNotification closes the thread's previous one instead.
         tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
         silent: true,
-        // Windows drops clicks after a toast moves into Notification Center.
-        requireInteraction: kind === "completion" && windows,
+        requireInteraction,
       });
-      trackNotification(environmentId, thread, notification);
+      const entry = trackNotification(environmentId, thread, notification, timeoutMs);
       notification.addEventListener("click", () => {
-        notification.close();
+        closeTrackedNotification(entry);
         if (revealThreadPopout(threadRef)) return;
         window.focus();
         void window.desktopBridge?.revealWindow().catch(() => undefined);
@@ -443,7 +509,7 @@ export function startThreadNotifications(
     const count = pending.size;
     for (const [tag, entry] of pending) {
       if (activeIds.has(entry.environmentId)) continue;
-      entry.notification.close();
+      closeTrackedNotification(entry);
       pending.delete(tag);
     }
     if (count !== pending.size) setNotificationBadge(pending.size);

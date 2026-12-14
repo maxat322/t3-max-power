@@ -6,12 +6,42 @@ import completionUrl from "./assets/notification-completion.mp3";
 import inputUrl from "./assets/notification-input.mp3";
 
 type NotificationMode = ClientSettings["notificationMode"];
+type NotificationDuration = ClientSettings["notificationDuration"];
 export const NOTIFICATION_MODE_LABELS = {
   off: msg({ context: "notification setting, no notifications or sound" })`Off`,
   notifications: msg("Notifications only"),
   sound: msg("Sound only"),
   "notifications-and-sound": msg("Notifications with sound"),
 } satisfies Record<NotificationMode, string | Msg>;
+
+export const NOTIFICATION_DURATION_LABELS = {
+  system: msg("System default"),
+  "5s": msg("5 seconds"),
+  "10s": msg("10 seconds"),
+  "15s": msg("15 seconds"),
+  "30s": msg("30 seconds"),
+  "until-dismissed": msg("Until dismissed"),
+} satisfies Record<NotificationDuration, string | Msg>;
+
+export function resolveNotificationDuration(duration: NotificationDuration): {
+  readonly requireInteraction: boolean;
+  readonly timeoutMs: number | null;
+} {
+  switch (duration) {
+    case "system":
+      return { requireInteraction: false, timeoutMs: null };
+    case "5s":
+      return { requireInteraction: true, timeoutMs: 5_000 };
+    case "10s":
+      return { requireInteraction: true, timeoutMs: 10_000 };
+    case "15s":
+      return { requireInteraction: true, timeoutMs: 15_000 };
+    case "30s":
+      return { requireInteraction: true, timeoutMs: 30_000 };
+    case "until-dismissed":
+      return { requireInteraction: true, timeoutMs: null };
+  }
+}
 
 export function hasNotificationSound(mode: NotificationMode) {
   return mode === "sound" || mode === "notifications-and-sound";

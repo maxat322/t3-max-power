@@ -370,6 +370,10 @@ const NOW = "2026-08-28T12:00:00.000Z";
 const PROJECT_ID = ProjectId.make("settlement-project");
 
 type AutoSettleCommand = Extract<OrchestrationV2Command, { readonly type: "thread.auto-settle" }>;
+type SettledCleanupCommand = Extract<
+  OrchestrationV2Command,
+  { readonly type: "thread.archive" | "thread.delete" }
+>;
 
 const testCrypto = SecureRandom.make((size) => new Uint8Array(size).fill(1));
 
@@ -496,6 +500,7 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
   const mergedPullRequests = yield* PubSub.unbounded<PullRequestService.PullRequestMergeEvent>();
   const pullRequestRefreshes = yield* PubSub.unbounded<number>();
   const commands = yield* Ref.make<ReadonlyArray<AutoSettleCommand>>([]);
+  const cleanupCommands = yield* Ref.make<ReadonlyArray<SettledCleanupCommand>>([]);
   const branchCalls = yield* Ref.make<
     ReadonlyArray<{ readonly cwd: string; readonly branch: string }>
   >([]);
@@ -551,6 +556,11 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     });
 
   const dispatch: Orchestrator.OrchestratorV2Shape["dispatch"] = (command) => {
+    if (command.type === "thread.archive" || command.type === "thread.delete") {
+      return Ref.update(cleanupCommands, (recorded) => [...recorded, command]).pipe(
+        Effect.as({ sequence: 1, storedEvents: [] }),
+      );
+    }
     if (command.type !== "thread.auto-settle") {
       return Effect.die(new Error(`Unexpected command: ${command.type}`));
     }
@@ -588,6 +598,25 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
         ),
     }),
     Layer.mock(ProjectionStore.ProjectionStoreV2)({
+      getShellSnapshot: (readOptions) =>
+        Ref.get(snapshots).pipe(
+          Effect.map((snapshot) => ({
+            schemaVersion: 1,
+            snapshotSequence: snapshot.snapshotSequence,
+            threads: snapshot.threads.filter(
+              (thread) =>
+                thread.archivedAt === null &&
+                (readOptions?.projectId === undefined ||
+                  thread.projectId === readOptions.projectId),
+            ),
+            archivedThreads: snapshot.threads.filter(
+              (thread) =>
+                thread.archivedAt !== null &&
+                (readOptions?.projectId === undefined ||
+                  thread.projectId === readOptions.projectId),
+            ),
+          })),
+        ),
       getThreadsWithPullRequests: (_threadId, readOptions) =>
         Ref.get(snapshots).pipe(
           Effect.map((snapshot) =>
@@ -698,6 +727,7 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
     snapshotReads,
     candidateReads,
     commands,
+    cleanupCommands,
     branchCalls,
     summaryCalls,
     summaryRecovery,
@@ -1957,4 +1987,138 @@ describe("isSnoozed", () => {
       ThreadSettlementService.resolveAutoSettlementAt({ ...input, pullRequest: null }),
     ).toBeNull();
   });
+});
+
+describe("settled thread cleanup", () => {
+  it("resolves archive and delete rules with delete covering archived settled threads", () => {
+    const settled = (overrides: Partial<SettlementShell> = {}) =>
+      shell({
+        settledOverride: "settled",
+        settledAt: at(-20 * DAY_MS),
+        ...overrides,
+      });
+
+    expect(
+      ThreadSettlementService.resolveSettledThreadCleanupAction({
+        thread: settled(),
+        nowMs: NOW_MS,
+        autoArchiveSettledAfterDays: 14,
+        autoDeleteSettledAfterDays: 30,
+      }),
+    ).toBe("archive");
+
+    expect(
+      ThreadSettlementService.resolveSettledThreadCleanupAction({
+        thread: settled({ settledAt: at(-35 * DAY_MS) }),
+        nowMs: NOW_MS,
+        autoArchiveSettledAfterDays: 14,
+        autoDeleteSettledAfterDays: 30,
+      }),
+    ).toBe("delete");
+
+    expect(
+      ThreadSettlementService.resolveSettledThreadCleanupAction({
+        thread: settled({ settledAt: at(-35 * DAY_MS), archivedAt: at(-10 * DAY_MS) }),
+        nowMs: NOW_MS,
+        autoArchiveSettledAfterDays: 14,
+        autoDeleteSettledAfterDays: 30,
+      }),
+    ).toBe("delete");
+
+    expect(
+      ThreadSettlementService.resolveSettledThreadCleanupAction({
+        thread: settled({ archivedAt: at(-10 * DAY_MS) }),
+        nowMs: NOW_MS,
+        autoArchiveSettledAfterDays: 14,
+        autoDeleteSettledAfterDays: null,
+      }),
+    ).toBeNull();
+
+    expect(
+      ThreadSettlementService.resolveSettledThreadCleanupAction({
+        thread: settled({ settledOverride: null }),
+        nowMs: NOW_MS,
+        autoArchiveSettledAfterDays: 1,
+        autoDeleteSettledAfterDays: 1,
+      }),
+    ).toBeNull();
+
+    expect(
+      ThreadSettlementService.resolveSettledThreadCleanupAction({
+        thread: settled({ activeRunId: RunId.make("run-1"), status: "running" }),
+        nowMs: NOW_MS,
+        autoArchiveSettledAfterDays: 1,
+        autoDeleteSettledAfterDays: 1,
+      }),
+    ).toBeNull();
+  });
+
+  it.effect("archives and deletes old settled threads and skips active terminal threads", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const projectA = ProjectId.make("project-a");
+      const projectB = ProjectId.make("project-b");
+      const archiveCandidate = shell({
+        id: ThreadId.make("thread-archive"),
+        projectId: projectA,
+        settledOverride: "settled",
+        settledAt: at(-15 * DAY_MS),
+      });
+      const deleteArchivedCandidate = shell({
+        id: ThreadId.make("thread-delete-archived"),
+        projectId: projectA,
+        settledOverride: "settled",
+        settledAt: at(-40 * DAY_MS),
+        archivedAt: at(-25 * DAY_MS),
+      });
+      const busyTerminalCandidate = shell({
+        id: ThreadId.make("thread-busy-terminal"),
+        projectId: projectA,
+        settledOverride: "settled",
+        settledAt: at(-20 * DAY_MS),
+      });
+      const otherProjectThread = shell({
+        id: ThreadId.make("thread-other-project"),
+        projectId: projectB,
+        settledOverride: "settled",
+        settledAt: at(-40 * DAY_MS),
+      });
+
+      const harness = yield* makeHarness({
+        snapshot: {
+          schemaVersion: 1,
+          snapshotSequence: 1,
+          projects: [],
+          threads: [
+            archiveCandidate,
+            deleteArchivedCandidate,
+            busyTerminalCandidate,
+            otherProjectThread,
+          ],
+          archivedThreads: [],
+        },
+        hasActiveSubprocess: ({ threadId }) =>
+          Effect.succeed(threadId === busyTerminalCandidate.id),
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          sidebarAutoSettleAfterDays: null,
+          sidebarAutoSettleOnMerge: false,
+          sidebarAutoArchiveSettledAfterDays: 14,
+          sidebarAutoDeleteSettledAfterDays: 30,
+        },
+      });
+
+      const report = yield* Effect.gen(function* () {
+        const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        return yield* service.cleanupSettledThreads({ projectId: projectA });
+      }).pipe(Effect.provide(harness.layer));
+
+      expect(report).toEqual({ archivedCount: 1, deletedCount: 1, skippedCount: 1 });
+      const recorded = yield* Ref.get(harness.cleanupCommands);
+      expect(recorded.map((command) => [command.type, command.threadId])).toEqual([
+        ["thread.archive", archiveCandidate.id],
+        ["thread.delete", deleteArchivedCandidate.id],
+      ]);
+    }),
+  );
 });

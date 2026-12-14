@@ -25,7 +25,15 @@ import {
   setLocalStorageItem,
   writeLocalStorageValue,
 } from "~/hooks/useLocalStorage";
-import { resolveSidebarState, type ResponsiveSidebarState } from "./sidebarState";
+import { resolveSidebarState } from "./sidebarState";
+import {
+  SidebarContext,
+  SidebarInstanceContext,
+  SidebarMobileContext,
+  type SidebarContextProps,
+  type SidebarInstanceContextProps,
+  type SidebarResolvedResizableOptions,
+} from "./sidebarContext";
 import * as Schema from "effect/Schema";
 import { announceSidebarVisibility } from "~/lib/accessibilityAnnouncements";
 
@@ -34,20 +42,6 @@ const SIDEBAR_WIDTH_MOBILE = "calc(100vw - var(--spacing) * 3)";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_RESIZE_DEFAULT_MIN_WIDTH = 16 * 16;
 const SIDEBAR_COLLAPSE_DRAG_RATIO = 0.75;
-
-type SidebarContextProps = {
-  state: ResponsiveSidebarState;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  openMobile: boolean;
-  mobileSheetMounted: boolean;
-  setMobileSheetMounted: (mounted: boolean) => void;
-  setOpenMobile: (open: boolean) => void;
-  isMobile: boolean;
-  toggleSidebar: () => void;
-  /** Runs before the desktop sidebar collapses. */
-  onCollapse: (listener: () => void) => () => void;
-};
 
 type SidebarResizableOptions = {
   collapseOnResize?: boolean;
@@ -64,34 +58,6 @@ type SidebarResizableOptions = {
   }) => boolean;
   storageKey?: string;
 };
-
-type SidebarResolvedResizableOptions = {
-  collapseOnResize: boolean;
-  maxWidth: number;
-  minWidth: number;
-  onResize?: (width: number) => void;
-  shouldAcceptWidth?: (context: {
-    currentWidth: number;
-    nextWidth: number;
-    rail: HTMLButtonElement;
-    side: "left" | "right";
-    sidebarRoot: HTMLElement;
-    wrapper: HTMLElement;
-  }) => boolean;
-  storageKey: string | null;
-};
-
-type SidebarInstanceContextProps = {
-  resizable: SidebarResolvedResizableOptions | null;
-  side: "left" | "right";
-};
-
-type SidebarMobileContextProps = Pick<SidebarContextProps, "isMobile" | "setOpenMobile">;
-
-const SidebarContext = React.createContext<SidebarContextProps | null>(null);
-// Unchanged by open and close, so the thread list does not re-render every row on each toggle.
-const SidebarMobileContext = React.createContext<SidebarMobileContextProps | null>(null);
-const SidebarInstanceContext = React.createContext<SidebarInstanceContextProps | null>(null);
 
 function useSidebar() {
   const context = React.use(SidebarContext);
@@ -906,6 +872,29 @@ const sidebarMenuButtonVariants = cva(
   },
 );
 
+function SidebarMenuButtonTooltip({
+  buttonElement,
+  tooltip,
+}: {
+  buttonElement: React.ReactElement<Record<string, unknown>>;
+  tooltip: string | React.ComponentProps<typeof TooltipPopup>;
+}) {
+  const { isMobile, state } = useSidebar();
+  const tooltipProps = typeof tooltip === "string" ? { children: tooltip } : tooltip;
+
+  return (
+    <Tooltip>
+      <TooltipTrigger render={buttonElement} />
+      <TooltipPopup
+        align="center"
+        hidden={state !== "collapsed" || isMobile}
+        side="right"
+        {...tooltipProps}
+      />
+    </Tooltip>
+  );
+}
+
 function SidebarMenuButton({
   isActive = false,
   variant = "default",
@@ -918,8 +907,6 @@ function SidebarMenuButton({
   isActive?: boolean;
   tooltip?: string | React.ComponentProps<typeof TooltipPopup>;
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
-  const { isMobile, state } = useSidebar();
-
   const defaultProps = {
     className: cn(sidebarMenuButtonVariants({ size, variant }), className),
     "data-active": isActive,
@@ -940,22 +927,11 @@ function SidebarMenuButton({
     return buttonElement;
   }
 
-  if (typeof tooltip === "string") {
-    tooltip = {
-      children: tooltip,
-    };
-  }
-
   return (
-    <Tooltip>
-      <TooltipTrigger render={buttonElement as React.ReactElement<Record<string, unknown>>} />
-      <TooltipPopup
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        side="right"
-        {...tooltip}
-      />
-    </Tooltip>
+    <SidebarMenuButtonTooltip
+      buttonElement={buttonElement as React.ReactElement<Record<string, unknown>>}
+      tooltip={tooltip}
+    />
   );
 }
 

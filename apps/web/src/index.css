@@ -1651,6 +1651,47 @@ html[data-theme-id] [data-chat-header] [data-toolbar-control][data-pressed] {
   background-color: var(--toolbar-control-hover);
 }
 
+/* Header thread quick actions stay ghost at rest and reveal the toolbar hover pill on interaction. */
+html[data-theme-id] [data-chat-header] [data-chat-header-quick-actions] [data-slot="button"],
+html[data-theme-id] [data-chat-header] [data-chat-header-quick-actions] [data-slot="menu-trigger"] {
+  --control-icon-color: currentColor;
+  background-color: transparent;
+  border-color: transparent;
+  color: color-mix(in oklab, var(--contrast-toolbar-foreground) 65%, var(--toolbar-background));
+}
+
+html[data-theme-id] [data-chat-header] [data-chat-header-quick-actions] [data-slot="button"]:hover,
+html[data-theme-id]
+  [data-chat-header]
+  [data-chat-header-quick-actions]
+  [data-slot="button"][data-pressed],
+html[data-theme-id]
+  [data-chat-header]
+  [data-chat-header-quick-actions]
+  [data-slot="menu-trigger"]:hover,
+html[data-theme-id]
+  [data-chat-header]
+  [data-chat-header-quick-actions]
+  [data-slot="menu-trigger"][data-pressed],
+html[data-theme-id]
+  [data-chat-header]
+  [data-chat-header-quick-actions]
+  [data-slot="menu-trigger"][data-popup-open] {
+  background-color: var(--toolbar-control-hover);
+  color: var(--contrast-toolbar-foreground);
+}
+
+html[data-theme-id]
+  [data-chat-header]
+  [data-chat-header-quick-actions]
+  [data-quick-action="delete"]:hover,
+html[data-theme-id]
+  [data-chat-header]
+  [data-chat-header-quick-actions]
+  [data-quick-action="delete"][data-pressed] {
+  color: var(--destructive);
+}
+
 html[data-theme-id] [data-chat-header] [data-slot="separator"] {
   background-color: var(--contrast-toolbar-border);
 }

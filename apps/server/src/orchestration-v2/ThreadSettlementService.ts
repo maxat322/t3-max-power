@@ -9,7 +9,11 @@ import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
   CommandId,
   isDelegatedAppThread,
+  isListedThreadLineage,
   isOrchestrationV2WorkActive,
+  type ProjectId,
+  type ServerSettingsError,
+  type SettledThreadCleanupReport,
   type ThreadId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
@@ -255,13 +259,111 @@ export function resolveAutoSettlementAt(input: {
     : null;
 }
 
+export type SettledThreadCleanupAction = "archive" | "delete" | null;
+
+const IDLE_SETTLED_CLEANUP_STATUSES: ReadonlySet<OrchestrationV2ThreadShell["status"]> = new Set([
+  "idle",
+  "completed",
+  "interrupted",
+  "failed",
+  "cancelled",
+  "rolled_back",
+]);
+
+export function resolveSettledThreadCleanupAction(input: {
+  readonly thread: Pick<
+    OrchestrationV2ThreadShell,
+    | "lineage"
+    | "delegatedFrom"
+    | "archivedAt"
+    | "deletedAt"
+    | "settledOverride"
+    | "settledAt"
+    | "pinnedAt"
+    | "snoozedUntil"
+    | "activeRunId"
+    | "status"
+    | "pendingRuntimeRequest"
+    | "pendingBackgroundTasks"
+    | "pendingGuestMessageCount"
+    | "latestUserMessageAt"
+    | "latestRunRequestedAt"
+    | "latestRunStartedAt"
+    | "latestRunCompletedAt"
+    | "latestRunId"
+    | "createdAt"
+    | "updatedAt"
+  >;
+  readonly nowMs: number;
+  readonly autoArchiveSettledAfterDays: number | null;
+  readonly autoDeleteSettledAfterDays: number | null;
+}): SettledThreadCleanupAction {
+  const { thread } = input;
+  if (!isListedThreadLineage(thread.lineage) || thread.delegatedFrom != null) return null;
+  if (thread.deletedAt !== null || thread.settledOverride !== "settled") return null;
+  if (thread.pinnedAt != null || isSnoozed(thread, input.nowMs)) return null;
+  if (
+    thread.activeRunId !== null ||
+    !IDLE_SETTLED_CLEANUP_STATUSES.has(thread.status) ||
+    thread.pendingRuntimeRequest !== null ||
+    (thread.pendingBackgroundTasks?.length ?? 0) > 0 ||
+    (thread.pendingGuestMessageCount ?? 0) > 0 ||
+    threadHasQueuedTurnStart(thread, input.nowMs)
+  ) {
+    return null;
+  }
+  const settledAtMs =
+    toMillis(thread.settledAt) ??
+    latestMillis([
+      toMillis(thread.latestRunCompletedAt),
+      toMillis(thread.latestUserMessageAt),
+      toMillis(thread.updatedAt),
+    ]) ??
+    DateTime.toEpochMillis(thread.createdAt);
+  if (
+    input.autoDeleteSettledAfterDays !== null &&
+    settledAtMs <= input.nowMs - input.autoDeleteSettledAfterDays * DAY_MS
+  ) {
+    return "delete";
+  }
+  if (
+    thread.archivedAt === null &&
+    input.autoArchiveSettledAfterDays !== null &&
+    settledAtMs <= input.nowMs - input.autoArchiveSettledAfterDays * DAY_MS
+  ) {
+    return "archive";
+  }
+  return null;
+}
+
 export class ThreadSettlementServiceV2 extends Context.Service<
   ThreadSettlementServiceV2,
   {
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
     readonly drain: Effect.Effect<void>;
+    readonly cleanupSettledThreads: (input?: {
+      readonly projectId?: ProjectId;
+    }) => Effect.Effect<SettledThreadCleanupReport, ServerSettingsError>;
   }
 >()("t3/orchestration-v2/ThreadSettlementService/ThreadSettlementServiceV2") {}
+
+function settledThreadCleanupConfigured(
+  settings: import("@t3tools/contracts").ServerSettings,
+): boolean {
+  if (
+    settings.sidebarAutoArchiveSettledAfterDays !== null ||
+    settings.sidebarAutoDeleteSettledAfterDays !== null
+  ) {
+    return true;
+  }
+  return Object.values(settings.projectSettingsOverrides).some(
+    (entry) =>
+      (entry.sidebarAutoArchiveSettledAfterDays !== undefined &&
+        entry.sidebarAutoArchiveSettledAfterDays !== null) ||
+      (entry.sidebarAutoDeleteSettledAfterDays !== undefined &&
+        entry.sidebarAutoDeleteSettledAfterDays !== null),
+  );
+}
 
 function autoSettlementConfigured(settings: import("@t3tools/contracts").ServerSettings): boolean {
   if (settings.sidebarAutoSettleOnMerge || settings.sidebarAutoSettleAfterDays !== null) {
@@ -279,12 +381,16 @@ function autoSettlementSettingsKey(settings: import("@t3tools/contracts").Server
     settings.sidebarAutoSettleOnMerge,
     settings.sidebarAutoSettleAfterDays,
     settings.sidebarAutoSettleKeepPullRequests,
+    settings.sidebarAutoArchiveSettledAfterDays,
+    settings.sidebarAutoDeleteSettledAfterDays,
     Object.entries(settings.projectSettingsOverrides)
       .filter(
         ([, entry]) =>
           entry.sidebarAutoSettleOnMerge !== undefined ||
           entry.sidebarAutoSettleAfterDays !== undefined ||
-          entry.sidebarAutoSettleKeepPullRequests !== undefined,
+          entry.sidebarAutoSettleKeepPullRequests !== undefined ||
+          entry.sidebarAutoArchiveSettledAfterDays !== undefined ||
+          entry.sidebarAutoDeleteSettledAfterDays !== undefined,
       )
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([projectId, entry]) => [
@@ -294,6 +400,12 @@ function autoSettlementSettingsKey(settings: import("@t3tools/contracts").Server
           ? "inherit"
           : entry.sidebarAutoSettleAfterDays,
         entry.sidebarAutoSettleKeepPullRequests ?? "inherit",
+        entry.sidebarAutoArchiveSettledAfterDays === undefined
+          ? "inherit"
+          : entry.sidebarAutoArchiveSettledAfterDays,
+        entry.sidebarAutoDeleteSettledAfterDays === undefined
+          ? "inherit"
+          : entry.sidebarAutoDeleteSettledAfterDays,
       ]),
   ]);
 }
@@ -710,11 +822,87 @@ export const make = Effect.gen(function* () {
     if (threadId === undefined) noPullRequestRechecks.retain(groups);
   });
 
+  const cleanupSlot = yield* Semaphore.make(1);
+
+  const cleanupSettledThreads: ThreadSettlementServiceV2["Service"]["cleanupSettledThreads"] =
+    Effect.fn("ThreadSettlementServiceV2.cleanupSettledThreads")(
+      function* (input?: { readonly projectId?: ProjectId }) {
+        const settings = yield* settingsService.getSettings;
+        if (!settledThreadCleanupConfigured(settings)) {
+          return { archivedCount: 0, deletedCount: 0, skippedCount: 0 };
+        }
+        const snapshot = yield* projections
+          .getShellSnapshot(
+            input?.projectId !== undefined ? { projectId: input.projectId } : undefined,
+          )
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("reading threads for settled cleanup failed", {
+                cause: error,
+              }).pipe(Effect.as(null)),
+            ),
+          );
+        if (snapshot === null) {
+          return { archivedCount: 0, deletedCount: 0, skippedCount: 0 };
+        }
+        let archivedCount = 0;
+        let deletedCount = 0;
+        let skippedCount = 0;
+        const candidates = [...snapshot.threads, ...snapshot.archivedThreads];
+        for (const thread of candidates) {
+          const currentSettings = resolveProjectSettings(
+            yield* settingsService.getSettings,
+            thread.projectId,
+          ).settings;
+          const decisionNowMs = DateTime.toEpochMillis(yield* DateTime.now);
+          const action = resolveSettledThreadCleanupAction({
+            thread,
+            nowMs: decisionNowMs,
+            autoArchiveSettledAfterDays: currentSettings.sidebarAutoArchiveSettledAfterDays,
+            autoDeleteSettledAfterDays: currentSettings.sidebarAutoDeleteSettledAfterDays,
+          });
+          if (action === null) continue;
+          if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) {
+            skippedCount += 1;
+            continue;
+          }
+          const uuid = yield* random.uuidV4();
+          const dispatched = yield* orchestrator
+            .dispatch({
+              type: action === "delete" ? "thread.delete" : "thread.archive",
+              commandId: CommandId.make(`server:settled-cleanup:${action}:${thread.id}:${uuid}`),
+              threadId: thread.id,
+            })
+            .pipe(
+              Effect.as(true),
+              Effect.catch((error) =>
+                Effect.logWarning("settled thread cleanup action skipped", {
+                  threadId: thread.id,
+                  action,
+                  cause: error,
+                }).pipe(Effect.as(false)),
+              ),
+            );
+          if (!dispatched) {
+            skippedCount += 1;
+            continue;
+          }
+          if (action === "delete") deletedCount += 1;
+          else archivedCount += 1;
+        }
+        return { archivedCount, deletedCount, skippedCount };
+      },
+      (effect) => cleanupSlot.withPermits(1)(effect),
+    );
+
   const runSweep = (
     mergedPullRequest: PullRequestService.PullRequestMergeEvent | null,
     threadId?: ThreadId,
   ) =>
     sweep(mergedPullRequest, threadId).pipe(
+      Effect.andThen(
+        threadId === undefined ? cleanupSettledThreads().pipe(Effect.asVoid) : Effect.void,
+      ),
       Effect.provideService(GitVcsDriver.BackgroundGitWork, true),
       Effect.catchCauseIf(
         (cause) => !Cause.hasInterruptsOnly(cause),
@@ -999,5 +1187,6 @@ export const make = Effect.gen(function* () {
   return {
     start,
     drain: Effect.andThen(fullSweeps.drain, FiberSet.awaitEmpty(threadSweeps)),
+    cleanupSettledThreads,
   } satisfies ThreadSettlementServiceV2["Service"];
 });

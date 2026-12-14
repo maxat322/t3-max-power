@@ -844,6 +844,65 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "project-defaults",
   },
   {
+    id: "auto-archive-old-settled-threads",
+    title: msg("Auto-archive old settled threads"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power settled archive old threads days cleanup automatically")],
+    scope: "project-defaults",
+  },
+  {
+    id: "days-before-auto-archive-settled",
+    title: msg("Days after settling before archiving"),
+    to: "/settings/max-power",
+    targetId: "auto-archive-old-settled-threads",
+    searchTerms: [msg("max-power settled archive retention days threads")],
+    scope: "project-defaults",
+  },
+  {
+    id: "auto-delete-old-settled-threads",
+    title: msg("Auto-delete old settled threads"),
+    to: "/settings/max-power",
+    searchTerms: [
+      msg("max-power settled delete remove old archived threads days cleanup automatically"),
+    ],
+    scope: "project-defaults",
+  },
+  {
+    id: "days-before-auto-delete-settled",
+    title: msg("Days after settling before deletion"),
+    to: "/settings/max-power",
+    targetId: "auto-delete-old-settled-threads",
+    searchTerms: [msg("max-power settled delete retention days threads")],
+    scope: "project-defaults",
+  },
+  {
+    id: "clean-up-old-settled-threads-now",
+    title: msg("Clean up old settled threads"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power run now archive delete old settled threads cleanup")],
+    scope: "project-defaults",
+  },
+  {
+    id: "max-power-header-quick-actions",
+    title: msg("Thread header quick actions"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power header quick actions snooze settle archive delete toolbar")],
+  },
+  {
+    id: "max-power-custom-actions-card",
+    title: msg("Custom thread actions card"),
+    to: "/settings/max-power",
+    searchTerms: [
+      msg("max-power custom actions card thread details commit organize archive delete"),
+    ],
+  },
+  {
+    id: "max-power-default-commit-action",
+    title: msg("Default commit action"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power commit organize archive delete prompt custom actions")],
+  },
+  {
     id: "max-power-draft-ascii-backdrop",
     title: msg("ASCII animals backdrop"),
     to: "/settings/max-power",
@@ -866,10 +925,22 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("max-power ascii backdrop switcher picker button draft corner")],
   },
   {
+    id: "max-power-forge-check-interval",
+    title: msg("PR & issue check interval"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power pull requests issues notification dot badge check interval poll")],
+  },
+  {
     id: "thread-notifications",
     title: msg("Thread notifications"),
     to: "/settings/general",
     searchTerms: [msg("notification sound alert completion input approval desktop")],
+  },
+  {
+    id: "notification-duration",
+    title: msg("Notification duration"),
+    to: "/settings/max-power",
+    searchTerms: [msg("max-power notification timeout auto dismiss close seconds windows desktop")],
   },
   {
     id: "in-app-notifications",
@@ -1759,6 +1830,7 @@ const RENAMED_SETTINGS_PATHS: ReadonlyMap<string, SettingsPath> = new Map([
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",
   "/settings/appearance",
+  "/settings/threads",
   "/settings/source-control",
   "/settings/connections",
   ...RENAMED_SETTINGS_PATHS.keys(),

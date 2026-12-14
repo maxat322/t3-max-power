@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createThreadNotificationGate,
+  formatNotificationPreviewText,
+  formatThreadNotificationContent,
   isSnoozedForNotification,
   RELEASED_COMPLETION_GRACE_MS,
   type ThreadNotificationObservation,
@@ -164,5 +166,53 @@ describe("isSnoozedForNotification", () => {
     ["before the snooze, processed after the wake", thread, snoozedAt - 1, later, false],
   ])("a completion %s is suppressed: %s", (_name, shell, completedAt, now, expected) => {
     expect(isSnoozedForNotification(shell, completedAt, now)).toBe(expected);
+  });
+});
+
+describe("formatThreadNotificationContent", () => {
+  it("strips markdown and truncates long preview text on a word boundary", () => {
+    const longText = `## Summary\n\nUpdated **notifications** in [app.ts](file:///app.ts) ${"details ".repeat(30)}`;
+    const preview = formatNotificationPreviewText(longText, "Some thread");
+    expect(preview).not.toBeNull();
+    expect(preview).toMatch(/^Summary Updated notifications in app\.ts /);
+    expect(preview!.endsWith("…")).toBe(true);
+    expect(preview!.length).toBeLessThanOrEqual(91);
+  });
+
+  it("formats project, thread title, and failure or request previews", () => {
+    const failed = formatThreadNotificationContent({
+      projectTitle: "T3 Code",
+      threadTitle: "Fix build",
+      status: "failed",
+      requestId: null,
+      assistantMessageId: null,
+      lastError: "Exit code 1: typecheck failed",
+      latestVisibleMessageText: null,
+      projection: null,
+    });
+    expect(failed.body).toBe("T3 Code · Fix build\nExit code 1: typecheck failed");
+    expect(failed.inAppDescription).toBe("T3 Code · Fix build: Exit code 1: typecheck failed");
+
+    const inputNeeded = formatThreadNotificationContent({
+      projectTitle: "T3 Code",
+      threadTitle: "Deploy",
+      status: "input",
+      requestId: "req-1",
+      assistantMessageId: null,
+      lastError: null,
+      latestVisibleMessageText: null,
+      projection: {
+        messages: [],
+        visibleTurnItems: [],
+        turnItems: [
+          {
+            type: "user_input_request",
+            requestId: "req-1",
+            questions: [{ header: "Target", question: "Deploy to staging or production?" }],
+          } as never,
+        ],
+      },
+    });
+    expect(inputNeeded.body).toBe("T3 Code · Deploy\nDeploy to staging or production?");
   });
 });

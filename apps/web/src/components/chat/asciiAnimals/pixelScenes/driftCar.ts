@@ -26,12 +26,17 @@ function body(grid: Grid, project: Project, spin: number, steering: number) {
 
   function wheel(x: number, side: number, alloy = false) {
     const turn = x > 0 ? steering : 0;
+    const sin = Math.sin(turn);
+    const cos = Math.cos(turn);
+    const camber = alloy ? 0.16 * sin : 0;
     const tire = (radius: number, depth: number, a: number): Vertex => {
       const u = radius * Math.cos(a) * (alloy ? 0.93 : 1);
+      const height = radius * Math.sin(a);
+      const v = depth * (alloy ? 0.83 : 1) + height * camber;
       return [
-        x + u * Math.cos(turn) - depth * Math.sin(turn),
-        side * 0.94 + depth * (alloy ? 0.83 : 1) * Math.cos(turn) + u * Math.sin(turn),
-        (0.39 + radius * Math.sin(a)) * (alloy ? 0.883 : 1),
+        x + u * cos - v * sin,
+        side * 0.94 + v * cos + u * sin,
+        (0.39 + height) * (alloy ? 0.883 : 1),
       ];
     };
     const disc = (color: Ink, r: number, d: number) =>
@@ -69,6 +74,31 @@ function body(grid: Grid, project: Project, spin: number, steering: number) {
       }
       disc("silver", 0.108, 0.17);
       disc("charcoal", 0.042, 0.174);
+      if (x > 0) {
+        // The chase camera sees the rear half of the tread as the rim turns edge-on.
+        const tread = (depth: number, i: number) => {
+          const point = tire(0.407, depth, (i * TAU) / 32);
+          // At shallow angles the wing hides the inner shoulder of the tyre.
+          point[1] = Math.max(point[1], 1);
+          return point;
+        };
+        const arc = (depth: number, steps: number) =>
+          Array.from({ length: 2 * steps + 1 }, (_, i) => tread(depth, 16 - steps + i));
+        face(
+          "black",
+          ...arc(-0.16, 6),
+          tread(-0.1, 23),
+          tread(0, 24),
+          tread(0.1, 23),
+          ...arc(0.145, 6).reverse(),
+          tread(0.08, 9),
+          tread(0, 8),
+          tread(-0.08, 9),
+        );
+        for (const center of [-0.09, 0, 0.09]) {
+          face("rubber", ...arc(center - 0.028, 5), ...arc(center + 0.028, 5).reverse());
+        }
+      }
       return;
     }
     disc("steel", 0.32, 0.15);
@@ -469,13 +499,14 @@ export function markII(
   project: Project,
   spin: number,
   angle: number,
+  steering: number,
   sign: number,
   braking: boolean,
 ) {
-  const { face, line, across, wheel } = body(grid, project, spin, -angle * 0.137);
+  const { face, line, across, wheel } = body(grid, project, spin, steering);
   const side = (ink: Ink, ...p: [number, number][]) =>
     face(ink, ...p.map(([x, z]): Vertex => [x, 1, z]));
-  const axles = [rearAxle, 1.611];
+  const axles = [1.611, rearAxle];
   // At grazing angles the door and mirror sit behind the rear quarter.
   const sideVisible = angle > 0.102;
   if (!sideVisible) {
@@ -550,6 +581,13 @@ export function markII(
 
     face("frost", ...bow.map((a) => arch(a, 0.465)));
     face("silver", ...bow.map((a) => arch(a, 0.445)));
+    if (x > 0) {
+      face("void", [x + 0.39, 1.044, 0.09], ...bow.map((a) => arch(a, 0.42)), [
+        x - 0.39,
+        1.044,
+        0.09,
+      ]);
+    }
     wheel(x, 1, true);
   }
 

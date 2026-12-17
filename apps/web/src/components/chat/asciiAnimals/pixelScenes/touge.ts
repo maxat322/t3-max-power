@@ -248,5 +248,7 @@ export function touge(grid: Grid, s: number, boost: number, clouds: Smoke, below
     }
   }
   clouds.render();
-  markII(grid, project, s * 3.4, yaw, sign, Math.abs(slide) > 0.7);
+  // Ease into opposite lock as the rear steps out and hold it while the slide settles.
+  const steering = -yaw * (0.65 - 0.8 * (turn - slide) * sign);
+  markII(grid, project, s * 3.4, yaw, steering, sign, Math.abs(slide) > 0.7);
 }

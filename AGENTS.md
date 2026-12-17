@@ -4,6 +4,13 @@ T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provid
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
+## This fork (t3-max-power): read first
+
+These rules override anything below that conflicts with them.
+
+- **Web frontend only.** We work only on our own web frontend (`apps/web`, plus the `packages/*` code it uses). Do not change, build, or verify desktop, mobile, marketing, or server surfaces unless the developer explicitly asks. "Hit every surface" below is narrowed to the web client.
+- **Always rebuild `apps/web/dist`.** Every change that touches the frontend is finished only after `cd apps/web && npx vp build` succeeds (`vp` is not on PATH here; use `npx vp`). The running install serves this bundle, so a stale `dist` means the change is not live. Mention the rebuild in your handback.
+
 ## What makes T3 Code special?
 
 We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.

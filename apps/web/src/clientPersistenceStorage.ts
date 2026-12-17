@@ -4,6 +4,8 @@ import {
   MaxPowerCustomActions,
   MaxPowerDraftAsciiBackdrop,
   MaxPowerForgeCheckInterval,
+  MaxPowerSubagentRoles,
+  MaxPowerSubagentScope,
   NotificationDuration,
   SettledThreadRetentionDays,
   type ClientSettings,
@@ -28,6 +30,8 @@ export const MAX_POWER_CLIENT_SETTINGS_KEYS = [
   "maxPowerAutoArchiveSettledAfterDays",
   "maxPowerAutoDeleteSettledAfterDays",
   "maxPowerForgeCheckInterval",
+  "maxPowerSubagentRoles",
+  "maxPowerSubagentScope",
 ] as const;
 
 const MaxPowerClientSettingsFallbackSchema = Schema.Struct({
@@ -44,6 +48,8 @@ const MaxPowerClientSettingsFallbackSchema = Schema.Struct({
   ),
   maxPowerAutoDeleteSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
   maxPowerForgeCheckInterval: Schema.optionalKey(MaxPowerForgeCheckInterval),
+  maxPowerSubagentRoles: Schema.optionalKey(MaxPowerSubagentRoles),
+  maxPowerSubagentScope: Schema.optionalKey(MaxPowerSubagentScope),
 });
 
 export type MaxPowerClientSettingsFallback = typeof MaxPowerClientSettingsFallbackSchema.Type;
@@ -103,6 +109,8 @@ export function writeMaxPowerClientSettingsFallback(settings: ClientSettings): v
       maxPowerAutoArchiveSettledAfterDays: settings.maxPowerAutoArchiveSettledAfterDays,
       maxPowerAutoDeleteSettledAfterDays: settings.maxPowerAutoDeleteSettledAfterDays,
       maxPowerForgeCheckInterval: settings.maxPowerForgeCheckInterval,
+      maxPowerSubagentRoles: settings.maxPowerSubagentRoles,
+      maxPowerSubagentScope: settings.maxPowerSubagentScope,
     };
     setLocalStorageItem(
       MAX_POWER_CLIENT_SETTINGS_FALLBACK_KEY,

@@ -111,7 +111,16 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
-import { useClientSettingsHydrated } from "../../hooks/useSettings";
+import { getClientSettings, useClientSettingsHydrated } from "../../hooks/useSettings";
+import {
+  buildSubagentRulesPrompt,
+  enabledSubagentRoles,
+  markSubagentRulesSent,
+  pendingSubagentRules,
+  SUBAGENT_RULES_REVOKED,
+  subagentRulesContext,
+  withSubagentRulesRecord,
+} from "./subagentOrchestration";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { environmentPresentations } from "../../state/presentation";
 import {
@@ -1013,7 +1022,7 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const threadIdForSend = activeThread.id;
-    const sendSnapshot = snapshotComposerSend({
+    const baseSendSnapshot = snapshotComposerSend({
       prompt: promptForSend,
       images: composerImages,
       files: composerFiles,
@@ -1025,6 +1034,49 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContexts,
       replyTo,
     });
+    const { maxPowerSubagentRoles, maxPowerSubagentScope } = getClientSettings();
+    const subagentThreadKey = scopedThreadKey(
+      scopeThreadRef(activeThread.environmentId, threadIdForSend),
+    );
+    // Approval feedback carries no context, and a slash command must stay the whole message.
+    const subagentRules =
+      approvalFeedbackTarget === undefined &&
+      !baseSendSnapshot.messageText.trimStart().startsWith("/")
+        ? pendingSubagentRules({
+            scope: maxPowerSubagentScope,
+            threadKey: subagentThreadKey,
+            rules: buildSubagentRulesPrompt({
+              roles: maxPowerSubagentRoles,
+              fallbackSelection: ctxSelectedModelSelection,
+              entries: providerInstanceEntries,
+              scope: maxPowerSubagentScope,
+            }),
+          })
+        : null;
+    const subagentContext =
+      subagentRules === null
+        ? null
+        : subagentRulesContext(
+            subagentRules,
+            subagentRules === SUBAGENT_RULES_REVOKED
+              ? m(msg("Subagents off"))
+              : m(msg`Subagents: ${{ count: enabledSubagentRoles(maxPowerSubagentRoles).length }}`),
+          );
+    const markSubagentRulesDelivered = () => {
+      if (subagentRules === null) return;
+      markSubagentRulesSent({
+        scope: maxPowerSubagentScope,
+        threadKey: subagentThreadKey,
+        rules: subagentRules,
+      });
+    };
+    const sendSnapshot =
+      subagentContext === null
+        ? baseSendSnapshot
+        : {
+            ...baseSendSnapshot,
+            messageText: `${baseSendSnapshot.messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT}\n\n${subagentContext.reference}`,
+          };
     const {
       files: composerFilesSnapshot,
       attachments: composerAttachmentsSnapshot,
@@ -1150,18 +1202,21 @@ export function useComposerSend(input: ComposerSendInput) {
     // row, the upload id (or local id on the data-URL path) on the wire; the server
     // rebinds them to the persisted id.
     const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) =>
-      buildMessageContext({
-        terminalContexts: composerTerminalContextsSnapshot,
-        reviewComments: composerReviewCommentsSnapshot,
-        previewAnnotations: composerPreviewAnnotationsSnapshot,
-        threadContexts: composerThreadContextsSnapshot,
-        environmentContexts: composerEnvironmentContextsSnapshot,
-        replyTo,
-        attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
-          attachment,
-          attachmentId: attachmentIds[index] ?? attachment.id,
-        })),
-      });
+      withSubagentRulesRecord(
+        buildMessageContext({
+          terminalContexts: composerTerminalContextsSnapshot,
+          reviewComments: composerReviewCommentsSnapshot,
+          previewAnnotations: composerPreviewAnnotationsSnapshot,
+          threadContexts: composerThreadContextsSnapshot,
+          environmentContexts: composerEnvironmentContextsSnapshot,
+          replyTo,
+          attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
+            attachment,
+            attachmentId: attachmentIds[index] ?? attachment.id,
+          })),
+        }),
+        subagentContext?.record ?? null,
+      );
     const outgoingMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
@@ -1481,6 +1536,7 @@ export function useComposerSend(input: ComposerSendInput) {
         isCurrentSend: () => composerSendGenerationRef.current === sendGeneration,
         draftChangedDuringPreparation,
       });
+      markSubagentRulesDelivered();
       return;
     }
     const optimisticAttachments = optimisticMessageAttachments(composerAttachmentsSnapshot);
@@ -1540,7 +1596,7 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.resetCursorState();
     }
 
-    const title = deriveComposerSendTitle(sendSnapshot);
+    const title = deriveComposerSendTitle(baseSendSnapshot);
     const threadCreateModelSelection = createModelSelection(
       ctxSelectedModelSelection.instanceId,
       ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,
@@ -1709,6 +1765,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        markSubagentRulesDelivered();
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,

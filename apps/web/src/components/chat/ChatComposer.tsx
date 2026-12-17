@@ -359,6 +359,7 @@ import {
 } from "./preparingComposerImages";
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
+import { SubagentOrchestrationButton } from "./SubagentOrchestrationDialog";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
@@ -4901,7 +4902,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                <div className="me-2 flex items-center gap-0.5">
+                  {composerAttachButton}
+                  {activePendingProgress ? null : (
+                    <SubagentOrchestrationButton
+                      environmentId={environmentId}
+                      instanceEntries={providerInstanceEntries}
+                      modelOptionsByInstance={modelOptionsByInstance}
+                      keybindings={keybindings}
+                      effortDisplay={settings.effortDisplay}
+                      fallbackSelection={selectedModelSelection}
+                      getModelDisabledReason={getModelDisabledReason}
+                    />
+                  )}
+                </div>
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"

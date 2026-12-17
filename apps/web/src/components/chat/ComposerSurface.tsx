@@ -62,13 +62,15 @@ export function composerMainSurfaceClassName(className?: string) {
   );
 }
 
-/** A row under the card (environment, worktree, branch); page-coloured glass hides the timeline scrolling behind it. */
+/** A tab under the card (environment, worktree, branch), inset past the card's corner radius so it reads as sliding out from beneath it. */
 function ContextStrip({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="composer-context-strip"
       className={cn(
-        "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground",
+        "[--chat-composer-strip-surface:color-mix(in_srgb,var(--chat-composer-glass-surface),var(--background)_55%)]",
+        "group/composer-context relative mx-4 flex items-center gap-2 overflow-x-clip rounded-b-xl border border-t-0 border-(--chat-composer-contrast-outline) bg-(--chat-composer-strip-surface)/(--glass-opacity) px-2 py-1 text-muted-foreground backdrop-blur-(--glass-blur) backdrop-saturate-(--glass-saturation)",
+        "not-supports-[((backdrop-filter:blur(1px))_or_(-webkit-backdrop-filter:blur(1px)))]:bg-(--chat-composer-strip-surface)",
         className,
       )}
       {...props}

@@ -448,6 +448,109 @@ export const DEFAULT_MAX_POWER_CUSTOM_ACTIONS: ReadonlyArray<MaxPowerCustomActio
   },
 ];
 
+export const MAX_POWER_SUBAGENT_ROLES_LIMIT = 30;
+
+export const MaxPowerSubagentRoleIcon = Schema.Literals([
+  "search",
+  "server",
+  "flask-conical",
+  "palette",
+  "image",
+  "badge-check",
+  "gauge",
+  "shield",
+  "bot",
+]);
+export type MaxPowerSubagentRoleIcon = typeof MaxPowerSubagentRoleIcon.Type;
+
+export const MaxPowerSubagentRole = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  icon: MaxPowerSubagentRoleIcon,
+  enabled: Schema.Boolean,
+  /** Null runs the role on whatever model the composer has selected at send. */
+  modelSelection: Schema.NullOr(ModelSelection),
+  access: Schema.Literals(["read", "write"]),
+  when: Schema.String.check(Schema.isMaxLength(2000)),
+});
+export type MaxPowerSubagentRole = typeof MaxPowerSubagentRole.Type;
+
+export const MaxPowerSubagentRoles = Schema.Array(MaxPowerSubagentRole).check(
+  Schema.isMaxLength(MAX_POWER_SUBAGENT_ROLES_LIMIT),
+);
+export type MaxPowerSubagentRoles = typeof MaxPowerSubagentRoles.Type;
+
+/** `thread` sends the rules once per thread (again when they change); `message` sends them once. */
+export const MaxPowerSubagentScope = Schema.Literals(["thread", "message"]);
+export type MaxPowerSubagentScope = typeof MaxPowerSubagentScope.Type;
+
+const subagentRole = (
+  id: string,
+  name: string,
+  icon: MaxPowerSubagentRoleIcon,
+  access: "read" | "write",
+  when: string,
+): MaxPowerSubagentRole => ({ id, name, icon, enabled: false, modelSelection: null, access, when });
+
+export const DEFAULT_MAX_POWER_SUBAGENT_ROLES: ReadonlyArray<MaxPowerSubagentRole> = [
+  subagentRole(
+    "explore",
+    "Разведка файлов, кода, инструкций",
+    "search",
+    "read",
+    "Перед любой задачей: найти нужные файлы, прочитать AGENTS.md и документацию, вернуть короткую сводку с путями. Ничего не меняет.",
+  ),
+  subagentRole(
+    "backend",
+    "Скрипты и бэкенд",
+    "server",
+    "write",
+    "Серверная логика, API, базы данных, скрипты сборки и CLI.",
+  ),
+  subagentRole(
+    "tests",
+    "Тесты",
+    "flask-conical",
+    "write",
+    "Пишет и чинит тесты под изменения, запускает их и прикладывает вывод.",
+  ),
+  subagentRole(
+    "frontend",
+    "Фронтенд, UI/UX",
+    "palette",
+    "write",
+    "Компоненты, вёрстка, стили, состояния интерфейса; проверяет результат в браузере.",
+  ),
+  subagentRole(
+    "media",
+    "Графика/Мультимедиа",
+    "image",
+    "write",
+    "Иконки, иллюстрации, SVG, изображения, видео и аудио.",
+  ),
+  subagentRole(
+    "critic",
+    "Независимый критик приемки",
+    "badge-check",
+    "read",
+    "После завершения работы: сверяет результат с исходной задачей и ищет ошибки. Не видит рассуждений исполнителей, только задачу и дифф.",
+  ),
+  subagentRole(
+    "perf",
+    "Аудит производительности",
+    "gauge",
+    "read",
+    "Лишние ререндеры, тяжёлые запросы, объём данных по сети, анимации, нагружающие GPU.",
+  ),
+  subagentRole(
+    "security",
+    "Аудит безопасности",
+    "shield",
+    "read",
+    "Секреты, инъекции, авторизация, небезопасная обработка ввода и путей.",
+  ),
+];
+
 export const MaxPowerForgeCheckInterval = Schema.Literals([
   "off",
   "1m",
@@ -850,6 +953,12 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   maxPowerForgeCheckInterval: MaxPowerForgeCheckInterval.pipe(
     Schema.withDecodingDefault(Effect.succeed("2m" as const)),
+  ),
+  maxPowerSubagentRoles: MaxPowerSubagentRoles.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_MAX_POWER_SUBAGENT_ROLES)),
+  ),
+  maxPowerSubagentScope: MaxPowerSubagentScope.pipe(
+    Schema.withDecodingDefault(Effect.succeed("thread" as const)),
   ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
@@ -2795,5 +2904,7 @@ export const ClientSettingsPatch = Schema.Struct({
   ),
   maxPowerAutoDeleteSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
   maxPowerForgeCheckInterval: Schema.optionalKey(MaxPowerForgeCheckInterval),
+  maxPowerSubagentRoles: Schema.optionalKey(MaxPowerSubagentRoles),
+  maxPowerSubagentScope: Schema.optionalKey(MaxPowerSubagentScope),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

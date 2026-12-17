@@ -33,12 +33,14 @@ import {
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { cn } from "~/lib/utils";
 import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
-import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
+import { BotIcon, MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
 import type { ComposerContextId, KnownComposerContextRecord } from "@t3tools/contracts";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
+import { SUBAGENT_RULES_CONTEXT_KIND } from "./subagentOrchestration";
 import {
+  ContextChipShell,
   ContextChipPopover as UserMessageContextPopover,
   FileChip,
   ImageChipButton,
@@ -609,7 +611,17 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         ),
     },
   ],
-  fallback: (_kind, _record, context) => <UnavailableUserMessageContextChip {...context} />,
+  fallback: (kind, _record, context) =>
+    kind === SUBAGENT_RULES_CONTEXT_KIND ? (
+      <ContextChipShell
+        icon={<BotIcon />}
+        label={context.reference.label}
+        data-markdown-copy={context.copyMarkdown}
+        tooltip={context.m(msg("Subagent orchestration rules were sent with this message."))}
+      />
+    ) : (
+      <UnavailableUserMessageContextChip {...context} />
+    ),
 });
 
 export function UserMessageContextReferenceChip(props: {

@@ -52,6 +52,7 @@ import {
   isDesktopUpdateButtonDisabled,
   resolveDesktopUpdateButtonAction,
 } from "../../components/desktopUpdate.logic";
+import { areMaxPowerCustomActionsEqual } from "../chat/customActions.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { isElectron } from "../../env";
@@ -562,14 +563,16 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.maxPowerCustomActionsCardEnabled
       ? [gt`Custom thread actions card`]
       : []),
-    ...(settings.maxPowerDefaultCommitAction !==
-    DEFAULT_UNIFIED_SETTINGS.maxPowerDefaultCommitAction
-      ? [gt`Default commit action`]
+    ...(!areMaxPowerCustomActionsEqual(
+      settings.maxPowerCustomActions,
+      DEFAULT_UNIFIED_SETTINGS.maxPowerCustomActions,
+    )
+      ? [gt`Custom action buttons`]
       : []),
     ...(settings.maxPowerDraftAsciiBackdropEnabled !==
       DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdropEnabled ||
     settings.maxPowerDraftAsciiBackdrop !== DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdrop
-      ? [gt`ASCII animals backdrop`]
+      ? [gt`ASCII backdrop`]
       : []),
     ...(settings.maxPowerDraftAsciiPickerVisible !==
     DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiPickerVisible
@@ -786,7 +789,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       notificationDuration: DEFAULT_UNIFIED_SETTINGS.notificationDuration,
       maxPowerHeaderQuickActionsEnabled: DEFAULT_UNIFIED_SETTINGS.maxPowerHeaderQuickActionsEnabled,
       maxPowerCustomActionsCardEnabled: DEFAULT_UNIFIED_SETTINGS.maxPowerCustomActionsCardEnabled,
-      maxPowerDefaultCommitAction: DEFAULT_UNIFIED_SETTINGS.maxPowerDefaultCommitAction,
+      maxPowerCustomActions: DEFAULT_UNIFIED_SETTINGS.maxPowerCustomActions,
       maxPowerDraftAsciiBackdropEnabled: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdropEnabled,
       maxPowerDraftAsciiBackdrop: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiBackdrop,
       maxPowerDraftAsciiPickerVisible: DEFAULT_UNIFIED_SETTINGS.maxPowerDraftAsciiPickerVisible,

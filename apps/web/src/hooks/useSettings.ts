@@ -32,7 +32,12 @@ import {
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
 import { ensureLocalApi } from "~/localApi";
-import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
+import {
+  MAX_POWER_CLIENT_SETTINGS_KEYS,
+  readMaxPowerClientSettingsFallback,
+  subscribeBrowserClientSettingsWrites,
+  writeMaxPowerClientSettingsFallback,
+} from "~/clientPersistenceStorage";
 import {
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
@@ -134,6 +139,25 @@ export function subscribeClientSettingsHydration(listener: () => void): () => vo
   };
 }
 
+function hydratePersistedClientSettings(
+  persistedSettings: ClientSettings | null,
+): ClientSettings | null {
+  const fallback = readMaxPowerClientSettingsFallback();
+  if (persistedSettings === null) {
+    return fallback !== null ? { ...DEFAULT_CLIENT_SETTINGS, ...fallback } : null;
+  }
+  const merged: Record<string, unknown> = { ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings };
+  if (fallback !== null) {
+    // Custom frontends on an upstream desktop binary lose unknown keys during IPC encoding.
+    for (const key of MAX_POWER_CLIENT_SETTINGS_KEYS) {
+      if (!Object.hasOwn(persistedSettings, key) && Object.hasOwn(fallback, key)) {
+        merged[key] = fallback[key];
+      }
+    }
+  }
+  return merged as ClientSettings;
+}
+
 async function hydrateClientSettings(): Promise<void> {
   if (clientSettingsHydrationStatus === "ready") {
     return;
@@ -154,8 +178,9 @@ async function hydrateClientSettings(): Promise<void> {
       if (hydrationGeneration !== clientSettingsHydrationGeneration) {
         return;
       }
-      if (persistedSettings) {
-        replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
+      const hydratedSettings = hydratePersistedClientSettings(persistedSettings);
+      if (hydratedSettings) {
+        replaceClientSettingsSnapshot(hydratedSettings);
       }
       unsubscribeOtherTabClientSettings ??= subscribeBrowserClientSettingsWrites(
         refreshClientSettingsFromOtherTab,
@@ -186,8 +211,9 @@ async function hydrateClientSettings(): Promise<void> {
 function refreshClientSettingsFromOtherTab(): void {
   void enqueueClientSettingsPersistence(async () => {
     const persistedSettings = await ensureLocalApi().persistence.getClientSettings();
-    if (persistedSettings) {
-      replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
+    const hydratedSettings = hydratePersistedClientSettings(persistedSettings);
+    if (hydratedSettings) {
+      replaceClientSettingsSnapshot(hydratedSettings);
     }
   }).catch((error) => {
     console.error(`${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} refresh failed`, {
@@ -197,8 +223,10 @@ function refreshClientSettingsFromOtherTab(): void {
   });
 }
 
-const defaultClientSettingsPersistence = (settings: ClientSettings): Promise<void> =>
-  ensureLocalApi().persistence.setClientSettings(settings);
+const defaultClientSettingsPersistence = (settings: ClientSettings): Promise<void> => {
+  writeMaxPowerClientSettingsFallback(settings);
+  return ensureLocalApi().persistence.setClientSettings(settings);
+};
 
 function enqueueClientSettingsPersistence<A>(work: () => Promise<A>): Promise<A> {
   const result = clientSettingsPersistenceQueue.then(work);

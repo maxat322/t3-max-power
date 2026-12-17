@@ -1,25 +1,66 @@
 import { observeResize } from "~/lib/observeResize";
-import { ANIMALS, type AnimalKey } from "./animals";
-import { Flock, type Animal, type Tuning } from "./flock";
+import { Flock, type Animal } from "./flock";
 import type { RGB } from "./ink";
 import { AsciiRenderer, type Theme } from "./renderer";
 
 const FRAME_MS = 1000 / 24;
 const STEP = 1 / 60;
-const resolve = (animal: AnimalKey | Animal<any>) =>
-  typeof animal === "string" ? ANIMALS[animal] : animal;
 const MAX_STEPS = 4;
 
-/** Drives Flock + AsciiRenderer on a canvas with pause off-screen and reduced-motion support. */
-export class AnimalEngine {
-  tuning: Tuning;
-  animal: Animal<any>;
-  private flock: Flock<any>;
-  private renderer: AsciiRenderer;
-  private count: number | undefined;
+type BackdropView = {
+  draw(seconds: number): void;
+  resize(width: number, height: number, dpr: number): void;
+  tap(x: number, y: number): void;
+  theme(theme: Theme, background?: RGB | null): void;
+  still?(): void;
+  scatterOut?(): void;
+  cancelScatterOut?(): void;
+  empty?(): boolean;
+};
+
+export function createFlockView(canvas: HTMLCanvasElement, animal: Animal): BackdropView {
+  const tuning = { ...animal.defaults, grid: 0.75 };
+  const flock = new Flock(animal, tuning);
+  const renderer = new AsciiRenderer(canvas, tuning);
+  renderer.setFontFamily(getComputedStyle(canvas).fontFamily);
+  renderer.setAnimal(animal, tuning);
+  let acc = 0;
+  return {
+    resize(w, h, dpr) {
+      renderer.resize(w, h, dpr);
+      flock.resize(w, h);
+    },
+    theme(theme, background) {
+      if (background !== undefined) renderer.setBackground(background);
+      renderer.setTheme(theme);
+    },
+    draw(dt) {
+      acc += dt;
+      let steps = 0;
+      while (acc >= STEP && steps < MAX_STEPS) {
+        flock.step(STEP);
+        acc -= STEP;
+        steps++;
+      }
+      if (steps === MAX_STEPS) acc = 0;
+      renderer.render(flock, dt);
+    },
+    still() {
+      if (flock.time < 4) {
+        for (let i = 0; i < 240; i++) flock.step(STEP);
+      }
+      renderer.render(flock, STEP);
+    },
+    tap: (x, y) => flock.startle(x, y),
+    scatterOut: () => flock.scatterOut(),
+    cancelScatterOut: () => flock.cancelScatterOut(),
+    empty: () => flock.creatures.length === 0,
+  };
+}
+
+export class BackdropEngine {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private last = 0;
-  private acc = 0;
   private lastWidth = 0;
   private lastHeight = 0;
   private lastDpr = 0;
@@ -35,30 +76,11 @@ export class AnimalEngine {
 
   constructor(
     private canvas: HTMLCanvasElement,
-    {
-      animal = "cranes",
-      count,
-      theme = "dark",
-      background = null,
-      tuning,
-    }: {
-      animal?: AnimalKey | Animal<any>;
-      count?: number;
-      theme?: Theme;
-      background?: RGB | null;
-      tuning?: Partial<Tuning>;
-    } = {},
+    private view: BackdropView,
+    theme: Theme,
+    background: RGB | null,
   ) {
-    this.count = count;
-    this.animal = resolve(animal);
-    this.tuning = { ...this.animal.defaults, ...tuning } as Tuning;
-    this.flock = new Flock(this.animal, this.tuning, count);
-    const fontFamily = getComputedStyle(canvas).fontFamily;
-    this.renderer = new AsciiRenderer(canvas, this.tuning);
-    this.renderer.setFontFamily(fontFamily);
-    this.renderer.setAnimal(this.animal, this.tuning);
-    this.renderer.setBackground(background);
-    this.renderer.setTheme(theme);
+    view.theme(theme, background);
     const ownerWindow = canvas.ownerDocument.defaultView ?? window;
     this.reducedMotion = ownerWindow.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -74,9 +96,10 @@ export class AnimalEngine {
     canvas.ownerDocument.addEventListener("visibilitychange", this.onVisibilityChange);
 
     this.resize();
-    if (this.reducedMotion.matches) {
+    if (this.reducedMotion.matches && view.still) {
+      const fontFamily = getComputedStyle(canvas).fontFamily;
       canvas.ownerDocument.fonts?.load(`600 16px ${fontFamily}`).then(() => {
-        if (!this.disposed && this.reducedMotion.matches) this.drawStill();
+        if (!this.disposed && this.reducedMotion.matches) this.view.still?.();
       });
     }
     this.schedule();
@@ -97,26 +120,9 @@ export class AnimalEngine {
     this.canvas.ownerDocument.removeEventListener("visibilitychange", this.onVisibilityChange);
   }
 
-  setAnimal(animal: AnimalKey | Animal<any>, tuning?: Partial<Tuning>) {
-    this.animal = resolve(animal);
-    this.tuning = { ...this.animal.defaults, ...tuning } as Tuning;
-    this.flock = new Flock(this.animal, this.tuning, this.count);
-    this.renderer.setAnimal(this.animal, this.tuning);
-    this.lastWidth = 0;
-    this.resize();
-  }
-
-  set(key: string, value: number | boolean) {
-    this.tuning[key] = value;
-    if (key === "detail") this.resize();
-    else if (key === "hueShift" || key === "grid") this.renderer.restyle();
-    if (this.reducedMotion.matches) this.drawStill();
-  }
-
-  setTheme(theme: Theme, background?: RGB | null) {
-    if (background !== undefined) this.renderer.setBackground(background);
-    this.renderer.setTheme(theme);
-    if (this.reducedMotion.matches) this.drawStill();
+  setTheme(theme: Theme, background: RGB | null) {
+    this.view.theme(theme, background);
+    if (this.reducedMotion.matches) this.view.still?.();
   }
 
   scatterOut(onComplete: () => void, durationMs = 780) {
@@ -131,7 +137,7 @@ export class AnimalEngine {
     this.exitStartedAt = performance.now();
     this.exitDurationMs = durationMs;
     this.onExitComplete = onComplete;
-    this.flock.scatterOut();
+    this.view.scatterOut?.();
     this.exitTimer = setTimeout(() => {
       this.exitTimer = null;
       const done = this.onExitComplete;
@@ -151,7 +157,7 @@ export class AnimalEngine {
       clearTimeout(this.exitTimer);
       this.exitTimer = null;
     }
-    this.flock.cancelScatterOut();
+    this.view.cancelScatterOut?.();
     this.schedule();
   }
 
@@ -166,9 +172,8 @@ export class AnimalEngine {
     this.lastWidth = w;
     this.lastHeight = h;
     this.lastDpr = dpr;
-    this.renderer.resize(w, h, dpr);
-    this.flock.resize(w, h);
-    if (this.reducedMotion.matches) this.drawStill();
+    this.view.resize(w, h, dpr);
+    if (this.reducedMotion.matches) this.view.still?.();
   }
 
   private schedule() {
@@ -189,18 +194,12 @@ export class AnimalEngine {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    this.acc += dt;
-    let steps = 0;
-    while (this.acc >= STEP && steps < MAX_STEPS) {
-      this.flock.step(STEP);
-      this.acc -= STEP;
-      steps++;
-    }
-    if (steps === MAX_STEPS) this.acc = 0;
-    this.renderer.render(this.flock, dt);
+    this.view.draw(dt);
     if (
       this.exitStartedAt !== null &&
-      (now - this.exitStartedAt >= this.exitDurationMs || this.flock.creatures.length === 0)
+      (now - this.exitStartedAt >= this.exitDurationMs ||
+        !this.view.scatterOut ||
+        this.view.empty?.())
     ) {
       // Canvas finished scattering; let the GPU CSS opacity fade finish until exitTimer fires.
       this.timer = undefined;
@@ -209,13 +208,6 @@ export class AnimalEngine {
     this.timer = setTimeout(this.frame, Math.max(0, FRAME_MS - (performance.now() - now)));
   };
 
-  private drawStill() {
-    if (this.flock.time < 4) {
-      for (let i = 0; i < 240; i++) this.flock.step(STEP);
-    }
-    this.renderer.render(this.flock, STEP);
-  }
-
   private onVisibilityChange = () => {
     this.schedule();
   };
@@ -223,7 +215,7 @@ export class AnimalEngine {
   private onMotionPreference = () => {
     if (this.reducedMotion.matches) {
       clearTimeout(this.timer);
-      this.drawStill();
+      this.view.still?.();
     } else {
       this.schedule();
     }
@@ -232,6 +224,6 @@ export class AnimalEngine {
   private onPointerDown = (e: PointerEvent) => {
     if (this.reducedMotion.matches || e.target !== this.canvas) return;
     const rect = this.canvas.getBoundingClientRect();
-    this.flock.startle(e.clientX - rect.left, e.clientY - rect.top);
+    this.view.tap(e.clientX - rect.left, e.clientY - rect.top);
   };
 }

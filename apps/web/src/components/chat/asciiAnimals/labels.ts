@@ -1,7 +1,12 @@
 import { msg } from "gt-react";
-import type { AnimalKey } from "./animals";
+import type { MaxPowerDraftAsciiBackdrop } from "@t3tools/contracts/settings";
 
-export const ANIMAL_LABELS = {
+export type BackdropKey = Exclude<MaxPowerDraftAsciiBackdrop, "off" | "random">;
+
+export const BACKDROP_LABELS = {
+  freestyle: msg("Drift from above"),
+  chase: msg("Car chase"),
+  blackHole: msg("Black hole"),
   galaxy: msg("Galaxy"),
   aquarium: msg("Aquarium"),
   cats: msg("Cats"),
@@ -20,4 +25,6 @@ export const ANIMAL_LABELS = {
   dragonflies: msg("Dragonflies"),
   frogs: msg("Frogs"),
   crabs: msg("Crabs"),
-} as const satisfies Record<AnimalKey, string>;
+} as const satisfies Record<BackdropKey, string>;
+
+export const BACKDROP_KEYS = Object.keys(BACKDROP_LABELS) as BackdropKey[];

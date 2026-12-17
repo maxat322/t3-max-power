@@ -15,25 +15,19 @@ import {
   sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
-import { msg, useGT, useMessages } from "gt-react";
-import {
-  ArchiveIcon,
-  ChevronDownIcon,
-  GitCommitIcon,
-  GripVerticalIcon,
-  SlidersHorizontalIcon,
-  Trash2Icon,
-  ZapIcon,
-} from "lucide-react";
+import type { MaxPowerCustomListAction } from "@t3tools/contracts";
+import { useGT } from "gt-react";
+import { ChevronDownIcon, GripVerticalIcon } from "lucide-react";
 import { memo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import type { MaxPowerCommitAction } from "@t3tools/contracts";
-import { cn } from "../../lib/utils";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { usePortalContainer } from "../ui/portal-container";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { CustomActionIcon } from "./CustomActionIcon";
+import { resolveSelectedListItem } from "./customActions.logic";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
@@ -45,76 +39,8 @@ import {
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./threadDetailsPanelStyles";
 
-export const COMMIT_AGENT_ACTIONS = [
-  {
-    id: "commit-organize",
-    label: msg("Коммит и разобрать"),
-    prompt: msg("Закоммить и разбери тред"),
-    icon: GitCommitIcon,
-  },
-  {
-    id: "commit-archive",
-    label: msg("Коммит и архив"),
-    prompt: msg("Закоммить и архивируй тред"),
-    icon: ArchiveIcon,
-  },
-  {
-    id: "commit-delete",
-    label: msg("Коммит и удалить"),
-    prompt: msg("Закоммить и удали тред"),
-    icon: Trash2Icon,
-  },
-] as const;
-
-type CommitAgentAction = (typeof COMMIT_AGENT_ACTIONS)[number];
-type CommitAgentActionId = MaxPowerCommitAction;
-
-const COMMIT_ACTION_BY_ID = new Map<CommitAgentActionId, CommitAgentAction>(
-  COMMIT_AGENT_ACTIONS.map((action) => [action.id, action]),
-);
-
-const CUSTOM_ACTIONS = [
-  { id: "action-1", label: msg("Коммит и разобрать"), icon: GitCommitIcon },
-  { id: "action-2", label: msg("Кнопка 2"), icon: ZapIcon },
-  { id: "action-3", label: msg("Кнопка 3"), icon: SlidersHorizontalIcon },
-] as const;
-
-type CustomAction = (typeof CUSTOM_ACTIONS)[number];
-type CustomActionId = CustomAction["id"];
-
-const CUSTOM_ACTIONS_ORDER_STORAGE_KEY = "t3code.customActionsOrder.v1";
-const DEFAULT_ACTION_ORDER: CustomActionId[] = CUSTOM_ACTIONS.map((action) => action.id);
-const ACTION_BY_ID = new Map<CustomActionId, CustomAction>(
-  CUSTOM_ACTIONS.map((action) => [action.id, action]),
-);
-
-function loadActionOrder(): CustomActionId[] {
-  try {
-    const raw = globalThis.localStorage?.getItem(CUSTOM_ACTIONS_ORDER_STORAGE_KEY);
-    if (!raw) return DEFAULT_ACTION_ORDER;
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEFAULT_ACTION_ORDER;
-    const valid = parsed.filter(
-      (id): id is CustomActionId =>
-        typeof id === "string" && ACTION_BY_ID.has(id as CustomActionId),
-    );
-    const missing = DEFAULT_ACTION_ORDER.filter((id) => !valid.includes(id));
-    return [...valid, ...missing];
-  } catch {
-    return DEFAULT_ACTION_ORDER;
-  }
-}
-
-function saveActionOrder(order: readonly CustomActionId[]) {
-  try {
-    globalThis.localStorage?.setItem(CUSTOM_ACTIONS_ORDER_STORAGE_KEY, JSON.stringify(order));
-  } catch {
-    // Ignore storage errors in restricted contexts.
-  }
-}
-
 const ActionGrip = memo(function ActionGrip(props: {
-  readonly id: CustomActionId;
+  readonly id: string;
   readonly label: string;
 }) {
   const gt = useGT();
@@ -163,56 +89,149 @@ const ActionGrip = memo(function ActionGrip(props: {
   );
 });
 
+function CustomListActionRow(props: {
+  readonly action: MaxPowerCustomListAction;
+  readonly disabled: boolean;
+  readonly onSelectItem: (actionId: string, itemId: string) => void;
+  readonly onRunPrompt: (prompt: string, sendImmediately: boolean) => void;
+}) {
+  const splitAnchorRef = useRef<HTMLDivElement | null>(null);
+  const selectedItem = resolveSelectedListItem(props.action);
+  const primaryLabel = selectedItem?.label ?? props.action.label;
+  const primaryIcon = selectedItem?.icon ?? props.action.icon;
+  const primaryDisabled =
+    props.disabled || selectedItem === null || selectedItem.prompt.trim().length === 0;
+  const menuDisabled = props.disabled || props.action.items.length === 0;
+
+  return (
+    <div
+      data-thread-details-block-id={props.action.id}
+      className="group/block relative has-[>button[data-dragging]]:opacity-40"
+    >
+      <ActionGrip id={props.action.id} label={primaryLabel} />
+      <div ref={splitAnchorRef} className={cn("shrink-0", THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS)}>
+        <SharedTooltipTrigger
+          render={
+            <ThreadDetailsControl
+              data-toolbar-control=""
+              variant="ghost"
+              size="xs"
+              part="primary"
+              panel
+              disabled={primaryDisabled}
+              onClick={() => {
+                if (!selectedItem) return;
+                props.onRunPrompt(selectedItem.prompt, selectedItem.sendImmediately);
+              }}
+            />
+          }
+          label={primaryLabel}
+        >
+          <CustomActionIcon icon={primaryIcon} className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          <span className={cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>{primaryLabel}</span>
+        </SharedTooltipTrigger>
+        <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
+        <Menu>
+          <SharedTooltipTrigger
+            render={
+              <MenuTrigger
+                render={
+                  <ThreadDetailsControl
+                    aria-label={props.action.label}
+                    data-toolbar-control=""
+                    size="sm"
+                    variant="ghost"
+                    part="secondary"
+                    panel
+                  />
+                }
+                disabled={menuDisabled}
+              />
+            }
+            label={props.action.label}
+          >
+            <ChevronDownIcon aria-hidden="true" className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} />
+          </SharedTooltipTrigger>
+          <MenuPopup align="end" anchor={splitAnchorRef} className="w-(--anchor-width)">
+            {props.action.items.map((option) => (
+              <MenuItem
+                key={option.id}
+                disabled={props.disabled || option.prompt.trim().length === 0}
+                onClick={() => {
+                  props.onSelectItem(props.action.id, option.id);
+                  props.onRunPrompt(option.prompt, option.sendImmediately);
+                }}
+              >
+                <CustomActionIcon icon={option.icon} className="size-3.5" />
+                <MenuItemLabel>{option.label}</MenuItemLabel>
+              </MenuItem>
+            ))}
+          </MenuPopup>
+        </Menu>
+      </div>
+    </div>
+  );
+}
+
 export function ThreadCustomActionsCard(props: {
-  readonly isServerThread: boolean;
-  readonly onSendAgentPrompt?: ((text: string) => Promise<void>) | undefined;
+  readonly onSendAgentPrompt?:
+    | ((text: string, options?: { readonly sendImmediately?: boolean }) => Promise<void>)
+    | undefined;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const portalContainer = usePortalContainer();
-  const splitAnchorRef = useRef<HTMLDivElement | null>(null);
-  const [order, setOrder] = useState<CustomActionId[]>(loadActionOrder);
-  const selectedCommitActionId = useClientSettings(
-    (settings) => settings.maxPowerDefaultCommitAction,
-  );
+  const actions = useClientSettings((settings) => settings.maxPowerCustomActions);
   const [isSending, setIsSending] = useState(false);
-  const [draggedId, setDraggedId] = useState<CustomActionId | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const selectedCommitAction =
-    COMMIT_ACTION_BY_ID.get(selectedCommitActionId) ?? COMMIT_AGENT_ACTIONS[0];
-  const canSendPrompt = props.isServerThread && props.onSendAgentPrompt !== undefined;
+  if (actions.length === 0) {
+    return null;
+  }
 
-  const sendCommitAction = async (option: CommitAgentAction) => {
-    if (!props.onSendAgentPrompt || isSending) return;
+  const canRun = props.onSendAgentPrompt !== undefined;
+
+  const runPrompt = async (prompt: string, sendImmediately: boolean) => {
+    if (!props.onSendAgentPrompt || isSending || prompt.trim().length === 0) return;
+    if (!sendImmediately) {
+      await props.onSendAgentPrompt(prompt, { sendImmediately: false });
+      return;
+    }
     setIsSending(true);
-    await props.onSendAgentPrompt(m(option.prompt));
+    await props.onSendAgentPrompt(prompt, { sendImmediately: true });
     setIsSending(false);
   };
 
-  const labelForRow = (id: CustomActionId): string => {
-    if (id === "action-1") return m(selectedCommitAction.label);
-    const action = ACTION_BY_ID.get(id);
-    return action ? m(action.label) : id;
+  const selectListItem = (actionId: string, itemId: string) => {
+    const next = actions.map((action) =>
+      action.kind === "list" && action.id === actionId
+        ? { ...action, selectedItemId: itemId }
+        : action,
+    );
+    void updateClientSettings({ maxPowerCustomActions: next });
+  };
+
+  const labelForRow = (id: string): string => {
+    const action = actions.find((candidate) => candidate.id === id);
+    if (!action) return id;
+    if (action.kind === "list") {
+      return resolveSelectedListItem(action)?.label ?? action.label;
+    }
+    return action.label;
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     setDraggedId(null);
     if (event.over === null || event.active.id === event.over.id) return;
-    setOrder((current) => {
-      const oldIndex = current.indexOf(event.active.id as CustomActionId);
-      const newIndex = current.indexOf(event.over!.id as CustomActionId);
-      if (oldIndex === -1 || newIndex === -1) return current;
-      const next = arrayMove(current, oldIndex, newIndex);
-      saveActionOrder(next);
-      return next;
-    });
+    const oldIndex = actions.findIndex((action) => action.id === event.active.id);
+    const newIndex = actions.findIndex((action) => action.id === event.over!.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    const next = arrayMove([...actions], oldIndex, newIndex);
+    void updateClientSettings({ maxPowerCustomActions: next });
   };
-
-  const SelectedCommitIcon = selectedCommitAction.icon;
 
   return (
     <div
@@ -224,128 +243,64 @@ export function ThreadCustomActionsCard(props: {
         collisionDetection={closestCenter}
         modifiers={[restrictToVerticalAxis, restrictToFirstScrollableAncestor]}
         onDragStart={(event) => {
-          setDraggedId(event.active.id as CustomActionId);
+          setDraggedId(String(event.active.id));
         }}
         onDragEnd={handleDragEnd}
         onDragCancel={() => setDraggedId(null)}
       >
-        <SortableContext items={order} strategy={() => null}>
+        <SortableContext items={actions.map((action) => action.id)} strategy={() => null}>
           <ThreadDetailsSection
             headingId="thread-custom-actions-heading"
-            title={gt`Пользовательские действия`}
+            title={gt`Custom actions`}
             showHeading={false}
             separated={false}
           >
             <div className="flex flex-col">
-              {order.map((id) => {
-                const action = ACTION_BY_ID.get(id);
-                if (!action) return null;
-                const rowLabel = labelForRow(id);
-
-                if (id === "action-1") {
+              {actions.map((action) => {
+                if (action.kind === "list") {
                   return (
-                    <div
-                      key={id}
-                      data-thread-details-block-id={id}
-                      className="group/block relative has-[>button[data-dragging]]:opacity-40"
-                    >
-                      <ActionGrip id={id} label={rowLabel} />
-                      <div
-                        ref={splitAnchorRef}
-                        className={cn("shrink-0", THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS)}
-                      >
-                        <SharedTooltipTrigger
-                          render={
-                            <ThreadDetailsControl
-                              data-toolbar-control=""
-                              variant="ghost"
-                              size="xs"
-                              part="primary"
-                              panel
-                              disabled={!canSendPrompt || isSending}
-                              onClick={() => void sendCommitAction(selectedCommitAction)}
-                            />
-                          }
-                          label={rowLabel}
-                        >
-                          <SelectedCommitIcon
-                            className={THREAD_DETAILS_PANEL_ICON_CLASS}
-                            aria-hidden
-                          />
-                          <span className={cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
-                            {rowLabel}
-                          </span>
-                        </SharedTooltipTrigger>
-                        <span
-                          aria-hidden="true"
-                          className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS}
-                        />
-                        <Menu>
-                          <SharedTooltipTrigger
-                            render={
-                              <MenuTrigger
-                                render={
-                                  <ThreadDetailsControl
-                                    aria-label={gt`Варианты коммита`}
-                                    data-toolbar-control=""
-                                    size="sm"
-                                    variant="ghost"
-                                    part="secondary"
-                                    panel
-                                  />
-                                }
-                                disabled={!canSendPrompt || isSending}
-                              />
-                            }
-                            label={gt`Варианты коммита`}
-                          >
-                            <ChevronDownIcon
-                              aria-hidden="true"
-                              className={THREAD_DETAILS_PANEL_CHEVRON_CLASS}
-                            />
-                          </SharedTooltipTrigger>
-                          <MenuPopup
-                            align="end"
-                            anchor={splitAnchorRef}
-                            className="w-(--anchor-width)"
-                          >
-                            {COMMIT_AGENT_ACTIONS.map((option) => {
-                              const OptionIcon = option.icon;
-                              return (
-                                <MenuItem
-                                  key={option.id}
-                                  disabled={!canSendPrompt || isSending}
-                                  onClick={() => {
-                                    void updateClientSettings({
-                                      maxPowerDefaultCommitAction: option.id,
-                                    });
-                                    void sendCommitAction(option);
-                                  }}
-                                >
-                                  <OptionIcon />
-                                  <MenuItemLabel>{m(option.label)}</MenuItemLabel>
-                                </MenuItem>
-                              );
-                            })}
-                          </MenuPopup>
-                        </Menu>
-                      </div>
-                    </div>
+                    <CustomListActionRow
+                      key={action.id}
+                      action={action}
+                      disabled={!canRun || isSending}
+                      onSelectItem={selectListItem}
+                      onRunPrompt={(prompt, sendImmediately) =>
+                        void runPrompt(prompt, sendImmediately)
+                      }
+                    />
                   );
                 }
 
-                const Icon = action.icon;
+                const disabled = !canRun || isSending || action.prompt.trim().length === 0;
                 return (
                   <div
-                    key={id}
-                    data-thread-details-block-id={id}
+                    key={action.id}
+                    data-thread-details-block-id={action.id}
                     className="group/block relative has-[>button[data-dragging]]:opacity-40"
                   >
-                    <ActionGrip id={id} label={rowLabel} />
-                    <ThreadDetailsControl onClick={() => undefined}>
-                      <Icon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
-                      <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>{rowLabel}</span>
-                    </ThreadDetailsControl>
+                    <ActionGrip id={action.id} label={action.label} />
+                    <SharedTooltipTrigger
+                      render={
+                        <ThreadDetailsControl
+                          data-toolbar-control=""
+                          variant="ghost"
+                          size="xs"
+                          part="row"
+                          panel
+                          disabled={disabled}
+                          onClick={() => void runPrompt(action.prompt, action.sendImmediately)}
+                        />
+                      }
+                      label={action.label}
+                    >
+                      <CustomActionIcon
+                        icon={action.icon}
+                        className={THREAD_DETAILS_PANEL_ICON_CLASS}
+                      />
+                      <span className={cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+                        {action.label}
+                      </span>
+                    </SharedTooltipTrigger>
                   </div>
                 );
               })}

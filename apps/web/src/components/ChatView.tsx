@@ -2280,33 +2280,6 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const sendAppMessageStable = useStableCallback(sendAppMessage);
-  const sendCustomAgentPrompt = async (text: string) => {
-    if (!isServerThread || activeThreadId === null) {
-      toastManager.add({
-        type: "error",
-        title: gt`Сначала отправьте первое сообщение в тред.`,
-      });
-      return;
-    }
-    const result = await startThreadTurn({
-      environmentId,
-      input: {
-        threadId: activeThreadId,
-        message: { messageId: newMessageId(), role: "user", text, attachments: [] },
-        runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        dispatchMode: "queue",
-      },
-    });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: error instanceof Error ? error.message : gt`Не удалось отправить сообщение агенту.`,
-      });
-    }
-  };
-  const sendCustomAgentPromptStable = useStableCallback(sendCustomAgentPrompt);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
   const steerNextQueuedMessage = (repeat = false) =>
     routeKind !== "draft" && queuedRunsControlRef.current?.steerNext(repeat) === true;
@@ -3608,6 +3581,61 @@ export default function ChatView(props: ChatViewProps) {
     void onSend(undefined, "auto", "foreground", { annotation, image });
   };
   const sendPreviewAnnotationStable = useStableCallback(sendPreviewAnnotation);
+  const sendCustomAgentPrompt = async (
+    text: string,
+    options?: { readonly sendImmediately?: boolean },
+  ) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const sendImmediately = options?.sendImmediately ?? true;
+    if (!sendImmediately) {
+      const composer = composerRef.current;
+      if (!composer) return;
+      if (!composer.insertTextAtEnd(trimmed, { ensureLeadingBoundary: true })) {
+        toastManager.add({
+          type: "error",
+          title: gt`Unable to add to chat`,
+          description: gt`The composer is busy; try again once it is ready.`,
+        });
+        return;
+      }
+      scheduleComposerFocusStable();
+      return;
+    }
+    if (!isServerThread || activeThreadId === null) {
+      const composer = composerRef.current;
+      if (!composer) return;
+      if (!composer.insertTextAtEnd(trimmed, { ensureLeadingBoundary: true })) {
+        toastManager.add({
+          type: "error",
+          title: gt`Unable to add to chat`,
+          description: gt`The composer is busy; try again once it is ready.`,
+        });
+        return;
+      }
+      promptRef.current = composer.getSendContext().prompt;
+      await onSend();
+      return;
+    }
+    const result = await startThreadTurn({
+      environmentId,
+      input: {
+        threadId: activeThreadId,
+        message: { messageId: newMessageId(), role: "user", text: trimmed, attachments: [] },
+        runtimeMode,
+        interactionMode: DEFAULT_INTERACTION_MODE,
+        dispatchMode: "queue",
+      },
+    });
+    if (result._tag === "Failure") {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: error instanceof Error ? error.message : gt`Failed to send message to agent.`,
+      });
+    }
+  };
+  const sendCustomAgentPromptStable = useStableCallback(sendCustomAgentPrompt);
   const onComposerResumeStable = useStableCallback(onResume);
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
   // Read from the projection the footer renders, so the scroll below sees the new message.

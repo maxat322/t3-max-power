@@ -588,6 +588,14 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+@utility draft-ascii-fade {
+  mask-image: linear-gradient(black 17%, #0004 calc(50% - 7rem), #0005 51%, black 68%);
+
+  @media (max-height: 34rem) {
+    mask-image: linear-gradient(black 82%, transparent);
+  }
+}
+
 @utility topbar-scroll-fade {
   -webkit-mask-image:
     linear-gradient(

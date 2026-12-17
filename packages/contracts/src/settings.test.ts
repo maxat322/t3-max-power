@@ -11,6 +11,7 @@ import {
 import {
   ClientSettingsSchema,
   ClaudeSettings,
+  DEFAULT_MAX_POWER_CUSTOM_ACTIONS,
   DEFAULT_SERVER_SETTINGS,
   requiredScopesForProjectMutation,
   resolveIdleCompaction,
@@ -341,3 +342,49 @@ it.each(["chatgpt", "openai"])(
     expect(settings.speechCorrectionWord).toBe("correct");
   },
 );
+
+describe("maxPowerCustomActions client setting", () => {
+  it("defaults to the built-in commit actions list and round-trips single and list actions", () => {
+    expect(decodeClientSettings({}).maxPowerCustomActions).toEqual(
+      DEFAULT_MAX_POWER_CUSTOM_ACTIONS,
+    );
+
+    const customActions = [
+      {
+        kind: "single" as const,
+        id: "review-btn",
+        label: "Review",
+        icon: { kind: "emoji" as const, emoji: "🔍" },
+        prompt: "Review my diff",
+        sendImmediately: false,
+      },
+      {
+        kind: "list" as const,
+        id: "deploy-list",
+        label: "Deploy",
+        icon: { kind: "lucide" as const, name: "rocket" },
+        selectedItemId: "deploy-prod",
+        items: [
+          {
+            id: "deploy-staging",
+            label: "Staging",
+            icon: { kind: "lucide" as const, name: "rocket" },
+            prompt: "Deploy to staging",
+            sendImmediately: true,
+          },
+          {
+            id: "deploy-prod",
+            label: "Production",
+            icon: { kind: "emoji" as const, emoji: "🚀" },
+            prompt: "Prepare production release",
+            sendImmediately: false,
+          },
+        ],
+      },
+    ];
+
+    const decoded = decodeClientSettings({ maxPowerCustomActions: customActions });
+    expect(decoded.maxPowerCustomActions).toEqual(customActions);
+    expect(encodeClientSettings(decoded).maxPowerCustomActions).toEqual(customActions);
+  });
+});

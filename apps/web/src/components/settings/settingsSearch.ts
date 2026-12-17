@@ -14,7 +14,7 @@ import { mFallback, msg, useMessages, type Msg } from "gt-react";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import type { MessageResolver } from "../../i18n/messages";
-import { ANIMAL_LABELS } from "../chat/asciiAnimals/labels";
+import { BACKDROP_LABELS } from "../chat/asciiAnimals/labels";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
@@ -897,14 +897,17 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "max-power-default-commit-action",
-    title: msg("Default commit action"),
+    id: "max-power-custom-actions",
+    title: msg("Custom action buttons"),
     to: "/settings/max-power",
-    searchTerms: [msg("max-power commit organize archive delete prompt custom actions")],
+    targetId: "max-power-custom-actions-card",
+    searchTerms: [
+      msg("max-power custom actions buttons list dropdown prompt emoji icon send immediately"),
+    ],
   },
   {
     id: "max-power-draft-ascii-backdrop",
-    title: msg("ASCII animals backdrop"),
+    title: msg("ASCII backdrop"),
     to: "/settings/max-power",
     searchTerms: [msg("max-power ascii animals draft backdrop cranes koi butterflies background")],
   },
@@ -915,7 +918,7 @@ const SETTINGS_SEARCH_ITEMS = [
     targetId: "max-power-draft-ascii-backdrop",
     searchTerms: [
       msg("max-power ascii scene random cranes koi butterflies jellyfish frogs crabs"),
-      ...Object.values(ANIMAL_LABELS),
+      ...Object.values(BACKDROP_LABELS),
     ],
   },
   {

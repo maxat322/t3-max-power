@@ -11,21 +11,36 @@ import {
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { ANIMAL_KEYS, ANIMALS, AnimalEngine, type AnimalKey, type Theme } from "./asciiAnimals";
+import { ANIMALS, BackdropEngine, createFlockView, type Theme } from "./asciiAnimals";
 import type { RGB } from "./asciiAnimals/ink";
-import { ANIMAL_LABELS } from "./asciiAnimals/labels";
+import { BACKDROP_LABELS, BACKDROP_KEYS, type BackdropKey } from "./asciiAnimals/labels";
+import type { PixelKey } from "./asciiAnimals/pixelScenes";
 
-type BackdropChoice = AnimalKey | "random" | "off";
+const pixelSwatches = {
+  freestyle: [255, 74, 54],
+  chase: [174, 178, 221],
+  blackHole: [255, 165, 63],
+} satisfies Record<PixelKey, RGB>;
+
+function isPixelScene(key: BackdropKey): key is PixelKey {
+  return Object.hasOwn(pixelSwatches, key);
+}
+
+function swatchFor(key: BackdropKey) {
+  return isPixelScene(key) ? pixelSwatches[key] : ANIMALS[key].swatch;
+}
+
+type BackdropChoice = BackdropKey | "random" | "off";
 
 const STORAGE_KEY = "t3code.draftAsciiBackdrop.v1";
 
-let lastRandomAnimal: AnimalKey | null = null;
+let lastRandomScene: BackdropKey | null = null;
 
-function pickNextRandomAnimal(exclude?: AnimalKey | null): AnimalKey {
-  const avoid = exclude ?? lastRandomAnimal;
-  const candidates = avoid ? ANIMAL_KEYS.filter((key) => key !== avoid) : ANIMAL_KEYS;
+function pickNextRandomScene(exclude?: BackdropKey | null): BackdropKey {
+  const avoid = exclude ?? lastRandomScene;
+  const candidates = avoid ? BACKDROP_KEYS.filter((key) => key !== avoid) : BACKDROP_KEYS;
   const picked = candidates[Math.floor(Math.random() * candidates.length)] ?? "cranes";
-  lastRandomAnimal = picked;
+  lastRandomScene = picked;
   return picked;
 }
 
@@ -42,7 +57,7 @@ function migrateCornerChoice() {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
     if (!raw) return;
     const settings = getClientSettings();
-    const legacy = raw === "off" ? raw : ANIMAL_KEYS.find((key) => key === raw);
+    const legacy = raw === "off" ? raw : BACKDROP_KEYS.find((key) => key === raw);
     if (
       legacy &&
       settings.maxPowerDraftAsciiBackdropEnabled &&
@@ -99,7 +114,7 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
   const ownerWindow = useOwnerWindow();
   const ownerDocument = ownerWindow.document;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const engineRef = useRef<AnimalEngine | null>(null);
+  const engineRef = useRef<BackdropEngine | null>(null);
   const hydrated = useClientSettingsHydrated();
   const choice = useClientSettings((settings) =>
     settings.maxPowerDraftAsciiBackdropEnabled ? settings.maxPowerDraftAsciiBackdrop : "off",
@@ -109,27 +124,27 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
   useEffect(() => {
     if (hydrated) migrateCornerChoice();
   }, [hydrated]);
-  const [randomAnimal, setRandomAnimal] = useState<AnimalKey>(() => pickNextRandomAnimal());
+  const [randomScene, setRandomScene] = useState<BackdropKey>(() => pickNextRandomScene());
   const [prevActive, setPrevActive] = useState(props.active);
   const [prevSeed, setPrevSeed] = useState(props.seed);
   const [exiting, setExiting] = useState(false);
   const [entered, setEntered] = useState(false);
 
-  const activeAnimal: AnimalKey | null =
-    choice === "off" ? null : choice === "random" ? randomAnimal : choice;
+  const activeScene: BackdropKey | null =
+    choice === "off" ? null : choice === "random" ? randomScene : choice;
 
   if (prevActive !== props.active || prevSeed !== props.seed) {
     setPrevSeed(props.seed);
     setPrevActive(props.active);
-    if (prevActive && !props.active && activeAnimal !== null) {
+    if (prevActive && !props.active && activeScene !== null) {
       setExiting(true);
     } else if (props.active) {
       if (exiting) setExiting(false);
-      if (choice === "random") setRandomAnimal(pickNextRandomAnimal(randomAnimal));
+      if (choice === "random") setRandomScene(pickNextRandomScene(randomScene));
     }
   }
 
-  const canvasMounted = activeAnimal !== null && (props.active || exiting);
+  const canvasMounted = activeScene !== null && (props.active || exiting);
 
   if (!canvasMounted && entered) {
     setEntered(false);
@@ -138,21 +153,21 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- defers canvas engine boot until after the draft route paints, then triggers the fade-in
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !canvasMounted || activeAnimal === null) return;
+    if (!canvas || !canvasMounted || activeScene === null) return;
     let cancelled = false;
     let observer: MutationObserver | null = null;
-    let engine: AnimalEngine | null = null;
+    let engine: BackdropEngine | null = null;
     let raf2 = 0;
     const raf1 = ownerWindow.requestAnimationFrame(() => {
-      raf2 = ownerWindow.requestAnimationFrame(() => {
+      raf2 = ownerWindow.requestAnimationFrame(async () => {
         if (cancelled) return;
-        const background = resolveElementBackgroundRgb(canvas);
-        engine = new AnimalEngine(canvas, {
-          animal: activeAnimal,
-          theme: props.theme,
-          background,
-          tuning: { grid: 0.75 },
-        });
+        const view = isPixelScene(activeScene)
+          ? (await import("./asciiAnimals/pixelScenes")).createPixelScene(activeScene, canvas, {
+              draft: true,
+            })
+          : createFlockView(canvas, ANIMALS[activeScene]);
+        if (cancelled) return;
+        engine = new BackdropEngine(canvas, view, props.theme, resolveElementBackgroundRgb(canvas));
         engineRef.current = engine;
 
         observer = new MutationObserver(() => {
@@ -175,7 +190,7 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
       engine?.destroy();
       engineRef.current = null;
     };
-  }, [activeAnimal, canvasMounted, props.theme, ownerDocument, ownerWindow]);
+  }, [activeScene, canvasMounted, props.theme, ownerDocument, ownerWindow]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- triggers imperative scatter-out exit animation on the canvas engine
   useEffect(() => {
@@ -195,24 +210,24 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
   const selectChoice = (next: BackdropChoice) => {
     void saveChoice(next);
     if (next === "random") {
-      setRandomAnimal(pickNextRandomAnimal(randomAnimal));
+      setRandomScene(pickNextRandomScene(randomScene));
     }
   };
 
   if (!props.active && !exiting) return null;
 
   const visible = entered && !exiting;
-  const swatch = activeAnimal ? ANIMALS[activeAnimal].swatch : null;
+  const swatch = activeScene ? swatchFor(activeScene) : null;
   const currentLabel =
     choice === "off"
       ? gt`Background off`
       : choice === "random"
-        ? `${gt`Random`} · ${m(ANIMAL_LABELS[randomAnimal])}`
-        : m(ANIMAL_LABELS[choice]);
+        ? `${gt`Random`} · ${m(BACKDROP_LABELS[randomScene])}`
+        : m(BACKDROP_LABELS[choice]);
 
   return (
     <>
-      {canvasMounted && activeAnimal !== null ? (
+      {canvasMounted && activeScene !== null ? (
         <div
           aria-hidden="true"
           className={cn(
@@ -227,10 +242,14 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
             )}
           />
           <canvas
+            key={activeScene}
             ref={canvasRef}
-            data-draft-ascii-backdrop={activeAnimal}
+            data-draft-ascii-backdrop={activeScene}
             className={cn(
               "absolute inset-0 size-full font-mono select-none transition-opacity ease-out will-change-[opacity]",
+              isPixelScene(activeScene) &&
+                activeScene !== "blackHole" &&
+                "draft-ascii-fade [@media(max-height:34rem)]:h-[max(5rem,calc(100%_-_16rem))]",
               exiting
                 ? "pointer-events-none opacity-0 delay-150 duration-500"
                 : visible
@@ -274,8 +293,8 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
               <ChevronDownIcon className="size-3.5 text-muted-foreground" aria-hidden />
             </MenuTrigger>
             <MenuPopup align="start" side="top" sideOffset={6}>
-              {ANIMAL_KEYS.map((key) => {
-                const dot = ANIMALS[key].swatch;
+              {BACKDROP_KEYS.map((key) => {
+                const dot = swatchFor(key);
                 const selected = choice === key;
                 return (
                   <MenuItem key={key} onClick={() => selectChoice(key)}>
@@ -284,7 +303,7 @@ export const DraftAsciiAnimalsBackdrop = memo(function DraftAsciiAnimalsBackdrop
                       className="size-2 shrink-0 rounded-full"
                       style={{ backgroundColor: `rgb(${dot[0]}, ${dot[1]}, ${dot[2]})` }}
                     />
-                    <MenuItemLabel>{m(ANIMAL_LABELS[key])}</MenuItemLabel>
+                    <MenuItemLabel>{m(BACKDROP_LABELS[key])}</MenuItemLabel>
                     {selected ? <CheckIcon className="ms-auto size-3.5" aria-hidden /> : null}
                   </MenuItem>
                 );

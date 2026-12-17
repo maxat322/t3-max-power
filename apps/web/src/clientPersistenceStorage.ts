@@ -1,11 +1,117 @@
-import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import {
+  ClientSettingsSchema,
+  MaxPowerCommitAction,
+  MaxPowerCustomActions,
+  MaxPowerDraftAsciiBackdrop,
+  MaxPowerForgeCheckInterval,
+  NotificationDuration,
+  SettledThreadRetentionDays,
+  type ClientSettings,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
+const MAX_POWER_CLIENT_SETTINGS_FALLBACK_KEY = "t3code:max-power-client-settings:v1";
+const LEGACY_CUSTOM_ACTIONS_FALLBACK_KEY = "t3code:max-power-custom-actions:v1";
+
+export const MAX_POWER_CLIENT_SETTINGS_KEYS = [
+  "notificationDuration",
+  "maxPowerHeaderQuickActionsEnabled",
+  "maxPowerCustomActionsCardEnabled",
+  "maxPowerDefaultCommitAction",
+  "maxPowerCustomActions",
+  "maxPowerDraftAsciiBackdropEnabled",
+  "maxPowerDraftAsciiBackdrop",
+  "maxPowerDraftAsciiPickerVisible",
+  "maxPowerAutoArchiveSettledAfterDays",
+  "maxPowerAutoDeleteSettledAfterDays",
+  "maxPowerForgeCheckInterval",
+] as const;
+
+const MaxPowerClientSettingsFallbackSchema = Schema.Struct({
+  notificationDuration: Schema.optionalKey(NotificationDuration),
+  maxPowerHeaderQuickActionsEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerCustomActionsCardEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerDefaultCommitAction: Schema.optionalKey(MaxPowerCommitAction),
+  maxPowerCustomActions: Schema.optionalKey(MaxPowerCustomActions),
+  maxPowerDraftAsciiBackdropEnabled: Schema.optionalKey(Schema.Boolean),
+  maxPowerDraftAsciiBackdrop: Schema.optionalKey(MaxPowerDraftAsciiBackdrop),
+  maxPowerDraftAsciiPickerVisible: Schema.optionalKey(Schema.Boolean),
+  maxPowerAutoArchiveSettledAfterDays: Schema.optionalKey(
+    Schema.NullOr(SettledThreadRetentionDays),
+  ),
+  maxPowerAutoDeleteSettledAfterDays: Schema.optionalKey(Schema.NullOr(SettledThreadRetentionDays)),
+  maxPowerForgeCheckInterval: Schema.optionalKey(MaxPowerForgeCheckInterval),
+});
+
+export type MaxPowerClientSettingsFallback = typeof MaxPowerClientSettingsFallbackSchema.Type;
 
 function hasWindow(): boolean {
   return typeof window !== "undefined";
+}
+
+function hasLocalStorage(): boolean {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      typeof window.localStorage?.getItem === "function" &&
+      typeof window.localStorage?.setItem === "function"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function readMaxPowerClientSettingsFallback(): MaxPowerClientSettingsFallback | null {
+  if (!hasLocalStorage()) {
+    return null;
+  }
+  try {
+    const stored = getLocalStorageItem(
+      MAX_POWER_CLIENT_SETTINGS_FALLBACK_KEY,
+      MaxPowerClientSettingsFallbackSchema,
+    );
+    if (stored !== null) {
+      return stored;
+    }
+    const legacyActions = getLocalStorageItem(
+      LEGACY_CUSTOM_ACTIONS_FALLBACK_KEY,
+      MaxPowerCustomActions,
+    );
+    return legacyActions !== null ? { maxPowerCustomActions: legacyActions } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeMaxPowerClientSettingsFallback(settings: ClientSettings): void {
+  if (!hasLocalStorage()) {
+    return;
+  }
+  try {
+    const payload: MaxPowerClientSettingsFallback = {
+      notificationDuration: settings.notificationDuration,
+      maxPowerHeaderQuickActionsEnabled: settings.maxPowerHeaderQuickActionsEnabled,
+      maxPowerCustomActionsCardEnabled: settings.maxPowerCustomActionsCardEnabled,
+      maxPowerDefaultCommitAction: settings.maxPowerDefaultCommitAction,
+      maxPowerCustomActions: settings.maxPowerCustomActions,
+      maxPowerDraftAsciiBackdropEnabled: settings.maxPowerDraftAsciiBackdropEnabled,
+      maxPowerDraftAsciiBackdrop: settings.maxPowerDraftAsciiBackdrop,
+      maxPowerDraftAsciiPickerVisible: settings.maxPowerDraftAsciiPickerVisible,
+      maxPowerAutoArchiveSettledAfterDays: settings.maxPowerAutoArchiveSettledAfterDays,
+      maxPowerAutoDeleteSettledAfterDays: settings.maxPowerAutoDeleteSettledAfterDays,
+      maxPowerForgeCheckInterval: settings.maxPowerForgeCheckInterval,
+    };
+    setLocalStorageItem(
+      MAX_POWER_CLIENT_SETTINGS_FALLBACK_KEY,
+      payload,
+      MaxPowerClientSettingsFallbackSchema,
+    );
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
 }
 
 export function readBrowserClientSettings(): ClientSettings | null {
@@ -30,7 +136,11 @@ export function subscribeBrowserClientSettingsWrites(onChange: () => void): () =
     return () => undefined;
   }
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === CLIENT_SETTINGS_STORAGE_KEY || event.key === null) {
+    if (
+      event.key === CLIENT_SETTINGS_STORAGE_KEY ||
+      event.key === MAX_POWER_CLIENT_SETTINGS_FALLBACK_KEY ||
+      event.key === null
+    ) {
       onChange();
     }
   };

@@ -1,6 +1,5 @@
 import {
   DEFAULT_UNIFIED_SETTINGS,
-  type MaxPowerCommitAction,
   type MaxPowerDraftAsciiBackdrop,
   type MaxPowerForgeCheckInterval,
   type NotificationDuration,
@@ -8,11 +7,10 @@ import {
 import { msg, type Msg, useGT, useMessages } from "gt-react";
 
 import { NOTIFICATION_DURATION_LABELS } from "../../threadNotifications";
-import { ANIMAL_KEYS } from "../chat/asciiAnimals/animals";
-import { ANIMAL_LABELS } from "../chat/asciiAnimals/labels";
-import { COMMIT_AGENT_ACTIONS } from "../chat/ThreadCustomActionsCard";
+import { BACKDROP_KEYS, BACKDROP_LABELS } from "../chat/asciiAnimals/labels";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { MaxPowerCustomActionsSection } from "./MaxPowerCustomActionsSection";
 import { SettledThreadCleanupSection } from "./SettledThreadCleanupSection";
 import {
   SettingResetButton,
@@ -30,12 +28,6 @@ const NOTIFICATION_DURATIONS: readonly NotificationDuration[] = [
   "15s",
   "30s",
   "until-dismissed",
-];
-
-const COMMIT_ACTION_IDS: readonly MaxPowerCommitAction[] = [
-  "commit-organize",
-  "commit-archive",
-  "commit-delete",
 ];
 
 const FORGE_CHECK_INTERVAL_LABELS = {
@@ -62,16 +54,12 @@ const FORGE_CHECK_INTERVALS: readonly MaxPowerForgeCheckInterval[] = [
 
 type AsciiBackdropScene = Exclude<MaxPowerDraftAsciiBackdrop, "off">;
 
-const ASCII_BACKDROP_SCENES: readonly AsciiBackdropScene[] = ["random", ...ANIMAL_KEYS];
+const ASCII_BACKDROP_SCENES: readonly AsciiBackdropScene[] = ["random", ...BACKDROP_KEYS];
 
 function isNotificationDuration(value: unknown): value is NotificationDuration {
   return (
     typeof value === "string" && NOTIFICATION_DURATIONS.includes(value as NotificationDuration)
   );
-}
-
-function isCommitAction(value: unknown): value is MaxPowerCommitAction {
-  return typeof value === "string" && COMMIT_ACTION_IDS.includes(value as MaxPowerCommitAction);
 }
 
 function isAsciiBackdropScene(value: unknown): value is AsciiBackdropScene {
@@ -91,11 +79,6 @@ export function MaxPowerSettingsPanel() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
 
-  const commitActionLabel = (id: MaxPowerCommitAction): string => {
-    const action = COMMIT_AGENT_ACTIONS.find((candidate) => candidate.id === id);
-    return action ? m(action.label) : id;
-  };
-
   const asciiBackdropEnabled =
     settings.maxPowerDraftAsciiBackdropEnabled && settings.maxPowerDraftAsciiBackdrop !== "off";
   const activeAsciiScene: AsciiBackdropScene =
@@ -103,7 +86,7 @@ export function MaxPowerSettingsPanel() {
 
   const asciiBackdropSceneLabel = (value: AsciiBackdropScene): string => {
     if (value === "random") return gt`Random`;
-    return m(ANIMAL_LABELS[value]);
+    return m(BACKDROP_LABELS[value]);
   };
 
   return (
@@ -141,7 +124,7 @@ export function MaxPowerSettingsPanel() {
         <SettingsRow
           devicePreference
           {...setting("max-power-custom-actions-card")}
-          description={gt`Show the extra actions card below thread details with quick commit prompts.`}
+          description={gt`Show the customizable actions panel below thread details.`}
           resetAction={
             settings.maxPowerCustomActionsCardEnabled !==
             DEFAULT_UNIFIED_SETTINGS.maxPowerCustomActionsCardEnabled ? (
@@ -167,53 +150,7 @@ export function MaxPowerSettingsPanel() {
           }
         />
 
-        {settings.maxPowerCustomActionsCardEnabled ? (
-          <SettingsRow
-            devicePreference
-            {...setting("max-power-default-commit-action")}
-            description={gt`Prompt sent when clicking the primary commit button in the custom actions card.`}
-            resetAction={
-              settings.maxPowerDefaultCommitAction !==
-              DEFAULT_UNIFIED_SETTINGS.maxPowerDefaultCommitAction ? (
-                <SettingResetButton
-                  ariaLabel={gt`Reset default commit action to default`}
-                  onClick={() =>
-                    updateSettings({
-                      maxPowerDefaultCommitAction:
-                        DEFAULT_UNIFIED_SETTINGS.maxPowerDefaultCommitAction,
-                    })
-                  }
-                />
-              ) : null
-            }
-            control={
-              <Select
-                value={settings.maxPowerDefaultCommitAction}
-                onValueChange={(value) => {
-                  if (!isCommitAction(value)) return;
-                  updateSettings({ maxPowerDefaultCommitAction: value });
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="w-full sm:w-56"
-                  aria-label={gt`Default commit action`}
-                >
-                  <SelectValue>
-                    {commitActionLabel(settings.maxPowerDefaultCommitAction)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  {COMMIT_AGENT_ACTIONS.map((option) => (
-                    <SelectItem key={option.id} hideIndicator value={option.id}>
-                      {m(option.label)}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            }
-          />
-        ) : null}
+        {settings.maxPowerCustomActionsCardEnabled ? <MaxPowerCustomActionsSection /> : null}
       </SettingsSection>
 
       <SettingsSection id="max-power-draft-backdrop" title={gt`Draft backdrop`}>
@@ -250,7 +187,7 @@ export function MaxPowerSettingsPanel() {
                     : {}),
                 });
               }}
-              aria-label={gt`ASCII animals backdrop`}
+              aria-label={gt`ASCII backdrop`}
             />
           }
         />

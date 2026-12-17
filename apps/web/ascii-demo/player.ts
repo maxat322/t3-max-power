@@ -106,7 +106,7 @@ export function play(canvas: HTMLCanvasElement, selected: Scene) {
     }
   }
   function tap(event: PointerEvent) {
-    if (speed) view.tap(event.offsetX, event.offsetY);
+    if (speed || selected.key === "freestyle") view.tap(event.offsetX, event.offsetY);
   }
   document.addEventListener("visibilitychange", schedule);
   canvas.addEventListener("pointerdown", tap);

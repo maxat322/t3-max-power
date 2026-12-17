@@ -14,12 +14,15 @@ import {
 } from "lucide-react";
 import { Button } from "../src/components/ui/button";
 import { collections, play, type Scene } from "./player";
+import { driftScenes } from "./drift";
 import "./style.css";
 import license from "../src/components/chat/asciiAnimals/LICENSE?raw";
 
 document.head.append(document.createComment(license));
 
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const drift = import.meta.env.MODE === "drift";
+if (drift) document.title = "ASCII Studio · Дрифт";
 const speeds = [0.5, 1, 1.5, 2] as const;
 const serial = (value: number) => String(value).padStart(2, "0");
 
@@ -96,7 +99,7 @@ function App() {
   const [paused, setPaused] = useState(motion.matches);
   const [light, setLight] = useState(false);
   const [focus, setFocus] = useState(false);
-  const scenes = collections[group];
+  const scenes = drift ? driftScenes : collections[group];
   const scene = scenes[index]!;
   const move = (offset: number) =>
     setIndex((current) => (current + offset + scenes.length) % scenes.length);
@@ -126,7 +129,7 @@ function App() {
 
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-background text-foreground md:flex-row">
-      {!focus && (
+      {!focus && !drift && (
         <aside className="flex min-h-0 shrink-0 flex-col border-line md:w-[262px] md:border-r">
           <div className="flex items-center justify-between gap-2 px-4 py-3 md:block md:px-5 md:pt-6 md:pb-4">
             <div className="flex items-center gap-2.5">
@@ -183,10 +186,44 @@ function App() {
       <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {!focus && (
           <header className="flex items-center gap-3 border-y border-line px-4 py-3 md:border-t-0 md:px-7 md:py-4">
-            <h1 aria-live="polite" className="text-base font-semibold tracking-tight md:text-xl">
+            {drift && (
+              <>
+                <h1 className="hidden items-center gap-2 font-mono text-lg font-bold lg:flex">
+                  <span aria-hidden className="text-primary tracking-tighter">
+                    {"///"}
+                  </span>{" "}
+                  ASCII Drift
+                </h1>
+                <nav
+                  aria-label="Сцены"
+                  className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] lg:absolute lg:left-1/2 lg:-translate-x-1/2"
+                >
+                  {scenes.map((item, i) => (
+                    <button
+                      type="button"
+                      key={item.key}
+                      aria-current={index === i}
+                      onClick={() => setIndex(i)}
+                      ref={i === index ? scrollSelected : undefined}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-current:bg-primary/15 aria-current:text-primary sm:px-3 sm:text-sm"
+                    >
+                      <span className="hidden sm:flex">
+                        <Thumbnail scene={item} />
+                      </span>
+                      {item.name}
+                    </button>
+                  ))}
+                </nav>
+              </>
+            )}
+            <h1
+              hidden={drift}
+              aria-live="polite"
+              className="text-base font-semibold tracking-tight md:text-xl"
+            >
               {scene.name}
             </h1>
-            <span className="font-mono text-xs text-muted-foreground">
+            <span hidden={drift} className="font-mono text-xs text-muted-foreground">
               {serial(index + 1)} / {serial(scenes.length)}
             </span>
             <div className="ml-auto flex items-center gap-1">
@@ -208,12 +245,22 @@ function App() {
           </div>
         ) : (
           <footer className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-line px-4 py-3 md:px-7 md:py-4">
-            <div>
-              <Control
-                icon={Shuffle}
-                label="Случайная сцена"
-                action={() => move(1 + Math.floor(Math.random() * (scenes.length - 1)))}
-              />
+            <div className="flex items-center gap-2">
+              {drift ? (
+                <span className="hidden text-xs text-muted-foreground sm:inline">
+                  {scene.key === "freestyle"
+                    ? "Клик — поставить или убрать конус"
+                    : scene.key === "blackHole"
+                      ? "Клик по сцене — приближение"
+                      : "Клик по сцене — газ"}
+                </span>
+              ) : (
+                <Control
+                  icon={Shuffle}
+                  label="Случайная сцена"
+                  action={() => move(1 + Math.floor(Math.random() * (scenes.length - 1)))}
+                />
+              )}
             </div>
             <div className="flex items-center gap-3">
               <Control icon={ChevronLeft} label="Предыдущая сцена (←)" action={() => move(-1)} />

@@ -325,6 +325,9 @@ export const MaxPowerDraftAsciiBackdrop = Schema.Union([
   Schema.Literals([
     "random",
     "off",
+    "freestyle",
+    "chase",
+    "blackHole",
     "galaxy",
     "aquarium",
     "cats",
@@ -354,6 +357,96 @@ export const MaxPowerCommitAction = Schema.Literals([
   "commit-delete",
 ]);
 export type MaxPowerCommitAction = typeof MaxPowerCommitAction.Type;
+
+export const MAX_POWER_CUSTOM_ACTIONS_LIMIT = 30;
+export const MAX_POWER_CUSTOM_ACTION_LIST_ITEMS_LIMIT = 20;
+
+export const MaxPowerCustomActionIcon = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("lucide"),
+    name: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("emoji"),
+    emoji: TrimmedNonEmptyString.check(Schema.isMaxLength(32)),
+  }),
+]);
+export type MaxPowerCustomActionIcon = typeof MaxPowerCustomActionIcon.Type;
+
+export const MaxPowerCustomActionItem = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  icon: MaxPowerCustomActionIcon,
+  prompt: Schema.String.check(Schema.isMaxLength(8000)),
+  sendImmediately: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+});
+export type MaxPowerCustomActionItem = typeof MaxPowerCustomActionItem.Type;
+
+export const MaxPowerCustomSingleAction = Schema.Struct({
+  kind: Schema.Literal("single"),
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  icon: MaxPowerCustomActionIcon,
+  prompt: Schema.String.check(Schema.isMaxLength(8000)),
+  sendImmediately: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+});
+export type MaxPowerCustomSingleAction = typeof MaxPowerCustomSingleAction.Type;
+
+export const MaxPowerCustomListAction = Schema.Struct({
+  kind: Schema.Literal("list"),
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  icon: MaxPowerCustomActionIcon,
+  selectedItemId: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  items: Schema.Array(MaxPowerCustomActionItem).check(
+    Schema.isMaxLength(MAX_POWER_CUSTOM_ACTION_LIST_ITEMS_LIMIT),
+  ),
+});
+export type MaxPowerCustomListAction = typeof MaxPowerCustomListAction.Type;
+
+export const MaxPowerCustomAction = Schema.Union([
+  MaxPowerCustomSingleAction,
+  MaxPowerCustomListAction,
+]);
+export type MaxPowerCustomAction = typeof MaxPowerCustomAction.Type;
+
+export const MaxPowerCustomActions = Schema.Array(MaxPowerCustomAction).check(
+  Schema.isMaxLength(MAX_POWER_CUSTOM_ACTIONS_LIMIT),
+);
+export type MaxPowerCustomActions = typeof MaxPowerCustomActions.Type;
+
+export const DEFAULT_MAX_POWER_CUSTOM_ACTIONS: ReadonlyArray<MaxPowerCustomAction> = [
+  {
+    kind: "list",
+    id: "default-commit-actions",
+    label: "Коммит и разобрать",
+    icon: { kind: "lucide", name: "git-commit-horizontal" },
+    selectedItemId: "commit-organize",
+    items: [
+      {
+        id: "commit-organize",
+        label: "Коммит и разобрать",
+        icon: { kind: "lucide", name: "git-commit-horizontal" },
+        prompt: "Закоммить и разбери тред",
+        sendImmediately: true,
+      },
+      {
+        id: "commit-archive",
+        label: "Коммит и архив",
+        icon: { kind: "lucide", name: "archive" },
+        prompt: "Закоммить и архивируй тред",
+        sendImmediately: true,
+      },
+      {
+        id: "commit-delete",
+        label: "Коммит и удалить",
+        icon: { kind: "lucide", name: "trash-2" },
+        prompt: "Закоммить и удали тред",
+        sendImmediately: true,
+      },
+    ],
+  },
+];
 
 export const MaxPowerForgeCheckInterval = Schema.Literals([
   "off",
@@ -733,8 +826,12 @@ export const ClientSettingsSchema = Schema.Struct({
   maxPowerCustomActionsCardEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
+  // Retired; superseded by maxPowerCustomActions.
   maxPowerDefaultCommitAction: MaxPowerCommitAction.pipe(
     Schema.withDecodingDefault(Effect.succeed("commit-organize" as const)),
+  ),
+  maxPowerCustomActions: MaxPowerCustomActions.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_MAX_POWER_CUSTOM_ACTIONS)),
   ),
   maxPowerDraftAsciiBackdropEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
@@ -2689,6 +2786,7 @@ export const ClientSettingsPatch = Schema.Struct({
   maxPowerHeaderQuickActionsEnabled: Schema.optionalKey(Schema.Boolean),
   maxPowerCustomActionsCardEnabled: Schema.optionalKey(Schema.Boolean),
   maxPowerDefaultCommitAction: Schema.optionalKey(MaxPowerCommitAction),
+  maxPowerCustomActions: Schema.optionalKey(MaxPowerCustomActions),
   maxPowerDraftAsciiBackdropEnabled: Schema.optionalKey(Schema.Boolean),
   maxPowerDraftAsciiBackdrop: Schema.optionalKey(MaxPowerDraftAsciiBackdrop),
   maxPowerDraftAsciiPickerVisible: Schema.optionalKey(Schema.Boolean),
